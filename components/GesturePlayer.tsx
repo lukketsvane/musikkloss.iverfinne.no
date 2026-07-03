@@ -183,6 +183,12 @@ export default function GesturePlayer() {
   useEffect(() => {
     if (mode !== "full") return
     let cancelled = false
+    let readyTimer: ReturnType<typeof setTimeout> | null = null
+    const failFull = (note: string) => {
+      if (cancelled) return
+      setFullNote(note)
+      setMode("embed")
+    }
     const init = () => {
       if (cancelled || player.current) return
       const p = new (window as any).Spotify.Player({
@@ -196,6 +202,7 @@ export default function GesturePlayer() {
       })
       p.addListener("ready", ({ device_id }: { device_id: string }) => {
         deviceId.current = device_id
+        if (readyTimer) clearTimeout(readyTimer)
       })
       p.addListener("not_ready", () => {
         deviceId.current = null
@@ -209,20 +216,27 @@ export default function GesturePlayer() {
       // browsers the SDK can't run in (most mobile ones) or non-Premium
       // accounts: say why, then hand over to the embed
       p.addListener("initialization_error", () => {
-        setFullNote("Nettlesaren støttar ikkje full avspeling, so du får den innebygde spelaren i staden.")
-        setMode("embed")
+        failFull("Nettlesaren støttar ikkje full avspeling, so du får den innebygde spelaren i staden.")
       })
       p.addListener("account_error", () => {
-        setFullNote("Full avspeling krev Spotify Premium, so du får den innebygde spelaren i staden.")
-        setMode("embed")
+        failFull("Full avspeling krev Spotify Premium, so du får den innebygde spelaren i staden.")
       })
       p.addListener("authentication_error", () => {
         logout()
-        setFullNote("Spotify-innlogginga gjekk ut. Logg inn på nytt.")
-        setMode("embed")
+        failFull("Spotify-innlogginga gjekk ut. Logg inn på nytt.")
       })
-      p.connect()
+      p.connect().then((ok: boolean) => {
+        if (!ok) failFull("Fekk ikkje kopla til Spotify her, so du får den innebygde spelaren i staden.")
+      })
       player.current = p
+      // iOS Safari fails SILENTLY: no error event, the device just never
+      // becomes ready — which used to leave the page in full mode with no
+      // player at all ("Spotify is fully gone"). Prove readiness or fall back.
+      readyTimer = setTimeout(() => {
+        if (!cancelled && !deviceId.current) {
+          failFull("Full avspeling verkar ikkje i denne nettlesaren, so du får den innebygde spelaren i staden.")
+        }
+      }, 8000)
     }
     ;(window as any).onSpotifyWebPlaybackSDKReady = init
     if ((window as any).Spotify?.Player) init()
@@ -232,13 +246,13 @@ export default function GesturePlayer() {
       s.src = SDK_SRC
       s.async = true
       s.onerror = () => {
-        setFullNote("Fekk ikkje lasta Spotify-spelaren, so du får den innebygde i staden.")
-        setMode("embed")
+        failFull("Fekk ikkje lasta Spotify-spelaren, so du får den innebygde i staden.")
       }
       document.body.appendChild(s)
     }
     return () => {
       cancelled = true
+      if (readyTimer) clearTimeout(readyTimer)
       try {
         player.current?.disconnect?.()
       } catch {}
