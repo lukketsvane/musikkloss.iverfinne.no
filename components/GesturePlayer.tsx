@@ -365,7 +365,6 @@ export default function GesturePlayer() {
         <GestureScene
           isPlaying={isPlaying}
           shuffle={shuffle}
-          onTogglePlay={onTogglePlay}
           onPlay={onPlay}
           onNext={onNext}
           onPrev={onPrev}

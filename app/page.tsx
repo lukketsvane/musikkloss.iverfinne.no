@@ -52,8 +52,8 @@ export default function Page() {
               </p>
               <p className="lede-sub">
                 Prøv sjølv: dra i klossen her for å vri og vippa han, so styrer du ein ekte
-                Spotify-spelar. Same gestar som den ekte klossen bruker. Eit lite trykk er pause;
-                balanser han på den runde kanten for shuffle.
+                Spotify-spelar. Same gestar som den ekte klossen bruker. Balanser han på den runde
+                kanten for shuffle.
               </p>
             </div>
             <div className="hero-player">

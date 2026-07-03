@@ -13,8 +13,8 @@ const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
 const SENS = 0.011 // radians of turn/flip per pixel dragged (desktop-width canvas)
 const DEADZONE = 6 // px before a drag locks to an axis
-const TAP_MS = 240
 const COMMIT_DEG = 42 // past this, the drag commits a 90° step + fires an action
+const LIE_DEBOUNCE_MS = 1200 // a pause must LAST before the cube lies down
 const EASE = 0.18 // settle easing at rest...
 const DRAG_EASE = 0.55 // ...but while a finger is down the cube must track it
 
@@ -80,14 +80,13 @@ function balanceTarget(rest: THREE.Quaternion): THREE.Quaternion | null {
 type Gestures = {
   isPlaying: boolean
   shuffle: boolean
-  onTogglePlay: () => void
   onPlay: () => void
   onNext: () => void
   onPrev: () => void
   onBalanceChange: (balanced: boolean) => void
 }
 
-function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange }: Gestures) {
+function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Gestures) {
   const gltf = useGLTF(MODEL_URL)
   const group = useRef<THREE.Group>(null)
   const camera = useThree((s) => s.camera)
@@ -144,7 +143,6 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     x: number
     y: number
     axis: null | "turn" | "flip" | "balance"
-    t: number
     ang: number
   } | null>(null)
 
@@ -210,8 +208,9 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
   }, [shuffle])
 
   // posture follows the music: paused (including at load) = flat on its
-  // back, LED up; playing = standing. Driven by the ACTUAL playback state,
-  // so a pause from the Spotify side lays it down too.
+  // back, LED up; playing = standing. Standing is immediate, but lying down
+  // is DEBOUNCED: skipping a track reports a momentary pause, and the cube
+  // used to lie down and jump back up on every skip.
   useEffect(() => {
     if (isPlaying) {
       if (lying.current) {
@@ -221,13 +220,17 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       return
     }
     if (lying.current) return
-    if (balanced.current) {
-      // it leaves the edge on the way down
-      balanced.current = false
-      onBalanceChange(false)
-    }
-    lying.current = true
-    settle()
+    const timer = setTimeout(() => {
+      if (lying.current) return
+      if (balanced.current) {
+        // it leaves the edge on the way down
+        balanced.current = false
+        onBalanceChange(false)
+      }
+      lying.current = true
+      settle()
+    }, LIE_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, onBalanceChange])
 
@@ -298,7 +301,7 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     if (drag.current) return
     if (e.button !== 0 && e.pointerType === "mouse") return
     gl.domElement.style.cursor = "grabbing"
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, t: performance.now(), ang: 0 }
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, ang: 0 }
   }
   const onMove = (e: PointerEvent) => {
     const d = drag.current
@@ -334,11 +337,12 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     if (!d || e.pointerId !== d.id) return
     drag.current = null
     gl.domElement.style.cursor = "grab"
-    const held = performance.now() - d.t
-    if (!d.axis) {
-      if (held < TAP_MS) onTogglePlay()
-      return
-    }
+    // a cancelled pointer (iOS grabbing the touch for itself) must never
+    // commit anything — it used to read as phantom gestures
+    if (e.type === "pointercancel") return
+    // no tap gesture on the web demo: accidental micro-touches kept toggling
+    // playback and made everything around them look broken
+    if (!d.axis) return
     if (d.axis === "balance") {
       if (d.ang >= BALANCE_COMMIT_T) {
         if (balanced.current) leaveBalance()
