@@ -66,7 +66,7 @@ export default function Page() {
           <Reveal>
             <img
               src="/musikkloss-klossar.jpg"
-              alt="Musikklossen i terrakotta mellom leikeklossar i måla tre"
+              alt="Musikklossen i salviegrønt mellom leikeklossar i måla tre, i sollys"
               width={1600}
               height={840}
             />
