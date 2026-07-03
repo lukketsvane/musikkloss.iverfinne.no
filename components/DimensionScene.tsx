@@ -179,11 +179,11 @@ export default function DimensionScene() {
         gl.toneMapping = THREE.NoToneMapping
       }}
     >
-      <color attach="background" args={["#e9e6dd"]} />
+      <color attach="background" args={["#f3f0e9"]} />
       <Suspense fallback={null}>
         <Rig />
       </Suspense>
-      <PostFx aoRadius={0.16} aoIntensity={0.9} />
+      <PostFx aoRadius={0.16} aoIntensity={0.9} vignette={false} toneMap={false} />
     </Canvas>
   )
 }

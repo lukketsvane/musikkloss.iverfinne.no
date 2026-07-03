@@ -5,6 +5,7 @@ import { useGLTF } from "@react-three/drei"
 import { Suspense, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { PostFx } from "@/components/PostFx"
+import { ShadowFloor } from "@/components/Studio"
 import { LED_FORWARD_MM } from "@/lib/gltf"
 import { prefersReducedMotion } from "@/lib/motion"
 
@@ -143,10 +144,7 @@ function LedRig() {
       </directionalLight>
       <directionalLight position={[1.2, 0.8, 1]} intensity={0.45} color="#bcd2ff" />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#e3dfd4" roughness={1} metalness={0} />
-      </mesh>
+      <ShadowFloor />
 
       <group position={[0, groupY, 0]} rotation={[0, HERO_YAW, 0]} scale={groupScale}>
         <primitive object={object} dispose={null} />
@@ -165,11 +163,11 @@ export default function LedDetail() {
         gl.toneMapping = THREE.NoToneMapping
       }}
     >
-      <color attach="background" args={["#e9e6dd"]} />
+      <color attach="background" args={["#f3f0e9"]} />
       <Suspense fallback={null}>
         <LedRig />
       </Suspense>
-      <PostFx />
+      <PostFx vignette={false} toneMap={false} />
     </Canvas>
   )
 }

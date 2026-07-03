@@ -43,6 +43,9 @@ export default function GesturePlayer() {
   const [mode, setMode] = useState<Mode>("detect")
   const modeRef = useRef<Mode>("detect")
   modeRef.current = mode
+  // a quiet affordance over the cube until the first touch — then it has
+  // done its job and leaves for good
+  const [hintDismissed, setHintDismissed] = useState(false)
 
   // ---- shared gesture/play state -------------------------------------------
   const [isPlaying, setIsPlaying] = useState(false)
@@ -349,6 +352,7 @@ export default function GesturePlayer() {
         tabIndex={0}
         aria-label="Interaktiv musikkloss. Dra for å vri, eller bruk tastaturet: pil høgre spelar, pil venstre hoppar over, pil opp og ned byter spor, mellomrom er pause."
         onKeyDown={onKeyDown}
+        onPointerDownCapture={() => setHintDismissed(true)}
       >
         <GestureScene
           isPlaying={isPlaying}
@@ -358,6 +362,15 @@ export default function GesturePlayer() {
           onPrev={onPrev}
           onBalanceChange={onBalanceChange}
         />
+        {!hintDismissed && (
+          <span className="drag-hint" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 11.5V5.8a1.6 1.6 0 0 1 3.2 0v4.9" />
+              <path d="M12.2 10.4a1.6 1.6 0 0 1 3.2.4v1.3a1.6 1.6 0 0 1 3.1.6c0 3.6-.8 4.6-1.7 5.8-.8 1-2.2 1.5-4 1.5-2.7 0-3.8-1-5.3-3.6L5.2 13.7c-.6-1-.1-2 .8-2.3.7-.2 1.5 0 2 .7l1 1.4" />
+            </svg>
+            dra for å vri
+          </span>
+        )}
       </LazyStage>
 
       {shuffle && (

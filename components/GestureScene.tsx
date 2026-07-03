@@ -87,6 +87,11 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const group = useRef<THREE.Group>(null)
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
+  const gl = useThree((s) => s.gl)
+  // base camera pose from the fit below; the per-frame parallax sways around it
+  const camBase = useRef(new THREE.Vector3())
+  const camTarget = useRef(new THREE.Vector3())
+  const sway = useRef(new THREE.Vector2())
   const ledMat = useRef<THREE.MeshStandardMaterial | null>(null)
   const playing = useRef(isPlaying)
   playing.current = isPlaying
@@ -139,7 +144,9 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     cam.near = 0.1
     cam.far = 100
     cam.aspect = aspect
-    cam.lookAt(0, he.y * 0.85, 0)
+    camBase.current.copy(cam.position)
+    camTarget.current.set(0, he.y * 0.85, 0)
+    cam.lookAt(camTarget.current)
     cam.updateProjectionMatrix()
   }, [camera, size, he])
 
@@ -180,10 +187,24 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     return new THREE.Quaternion().setFromAxisAngle(worldAxis, ang).multiply(rest.current)
   }
 
-  useFrame(() => {
+  useFrame((state) => {
     const g = group.current
     if (!g) return
     const d = drag.current
+    // gentle camera parallax toward the pointer while at rest — the shot
+    // feels alive without ever fighting an active drag
+    if (!reduceMotion) {
+      const want = d ? { x: 0, y: 0 } : { x: state.pointer.x, y: state.pointer.y }
+      sway.current.x += (want.x - sway.current.x) * 0.04
+      sway.current.y += (want.y - sway.current.y) * 0.04
+      const cam = camera as THREE.PerspectiveCamera
+      cam.position.set(
+        camBase.current.x + sway.current.x * 0.09,
+        camBase.current.y + sway.current.y * 0.05,
+        camBase.current.z,
+      )
+      cam.lookAt(camTarget.current)
+    }
     let target = d && d.axis ? preview(d.axis, d.ang) : rest.current
     // how far into the balanced pose the live orientation is right now — 0 at
     // upright, 1 fully balanced — so the contact-point correction below can
@@ -217,6 +238,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const onDown = (e: any) => {
     e.stopPropagation()
     e.target?.setPointerCapture?.(e.pointerId)
+    gl.domElement.style.cursor = "grabbing"
     drag.current = { x: e.clientX, y: e.clientY, axis: null, t: performance.now(), ang: 0 }
   }
   const onMove = (e: any) => {
@@ -251,6 +273,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const onUp = () => {
     const d = drag.current
     drag.current = null
+    gl.domElement.style.cursor = "grab"
     if (!d) return
     const held = performance.now() - d.t
     if (!d.axis) {
@@ -334,11 +357,11 @@ export default function GestureScene(props: Gestures) {
       }}
       style={{ touchAction: "none" }}
     >
-      <color attach="background" args={["#e9e6dd"]} />
+      <color attach="background" args={["#f3f0e9"]} />
       <Suspense fallback={null}>
         <Rig {...props} />
       </Suspense>
-      <PostFx aoRadius={0.16} aoIntensity={0.9} />
+      <PostFx aoRadius={0.16} aoIntensity={0.9} vignette={false} toneMap={false} />
     </Canvas>
   )
 }

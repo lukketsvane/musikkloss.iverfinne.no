@@ -44,19 +44,24 @@ export default function ColorPicker() {
       >
         <ColorScene colorId={colorId} />
       </LazyStage>
-      <div className="swatches" role="group" aria-label="Vel farge">
-        {COLORS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className={`swatch${c.id === colorId ? " on" : ""}`}
-            style={{ ["--swatch" as any]: c.hex }}
-            onClick={() => pick(c.id)}
-            aria-pressed={c.id === colorId}
-            aria-label={c.label}
-            title={c.label}
-          />
-        ))}
+      <div className="swatches-row">
+        <div className="swatches" role="group" aria-label="Vel farge">
+          {COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`swatch${c.id === colorId ? " on" : ""}`}
+              style={{ ["--swatch" as any]: c.hex }}
+              onClick={() => pick(c.id)}
+              aria-pressed={c.id === colorId}
+              aria-label={c.label}
+              title={c.label}
+            />
+          ))}
+        </div>
+        <span className="swatch-name" aria-hidden="true">
+          {COLORS.find((c) => c.id === colorId)?.label}
+        </span>
       </div>
     </div>
   )

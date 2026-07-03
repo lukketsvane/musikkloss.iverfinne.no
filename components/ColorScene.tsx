@@ -1,10 +1,11 @@
 "use client"
 
-import { Canvas, useThree } from "@react-three/fiber"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useGLTF, OrbitControls } from "@react-three/drei"
-import { Suspense, useMemo } from "react"
+import { Suspense, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { recentre, prepareLedOn } from "@/lib/gltf"
+import { prefersReducedMotion } from "@/lib/motion"
 import { PostFx } from "@/components/PostFx"
 import { Studio } from "@/components/Studio"
 
@@ -53,13 +54,25 @@ function Turntable({ colorId }: { colorId: string }) {
     return { object, scale, halfHeight: (dims.y * scale) / 2, ...tinted }
   }, [gltf.scene])
 
-  // recolour in place when the swatch changes — no remount, no material churn
+  // recolour by easing toward the picked hex each frame — the pigment change
+  // reads as a material crossfade, not a texture swap. Reduced-motion users
+  // (and the very first frame) get the colour instantly.
+  const targetColor = useRef(new THREE.Color(COLORS.find((c) => c.id === colorId)?.hex ?? COLORS[0].hex))
+  const reduceMotion = useMemo(prefersReducedMotion, [])
   useMemo(() => {
     const target = COLORS.find((c) => c.id === colorId) ?? COLORS[0]
-    const col = new THREE.Color(target.hex)
-    shellMat?.color.copy(col)
-    baseMat?.color.copy(col)
-  }, [colorId, shellMat, baseMat])
+    targetColor.current.set(target.hex)
+    if (reduceMotion) {
+      shellMat?.color.copy(targetColor.current)
+      baseMat?.color.copy(targetColor.current)
+    }
+  }, [colorId, shellMat, baseMat, reduceMotion])
+
+  useFrame(() => {
+    if (reduceMotion) return
+    shellMat?.color.lerp(targetColor.current, 0.09)
+    baseMat?.color.lerp(targetColor.current, 0.09)
+  })
 
   // initial framing only — from here on OrbitControls owns the camera
   useMemo(() => {
@@ -112,7 +125,7 @@ export default function ColorScene({ colorId }: { colorId: string }) {
       style={{ touchAction: "none" }}
     >
       <color attach="background" args={[PAPER]} />
-      <Studio floorColor={PAPER} />
+      <Studio />
       <Suspense fallback={null}>
         <Turntable colorId={colorId} />
       </Suspense>

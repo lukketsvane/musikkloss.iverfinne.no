@@ -153,6 +153,14 @@ export default function Page() {
           </div>
         </section>
 
+        <section className="statement">
+          <Reveal>
+            <p className="serif">
+              Musikk du kan <em>halda</em> i handa.
+            </p>
+          </Reveal>
+        </section>
+
         <section className="block">
           <div className="two">
             <Reveal>
