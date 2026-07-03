@@ -1,8 +1,8 @@
 "use client"
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber"
-import { useGLTF } from "@react-three/drei"
-import { Suspense, useMemo, useRef } from "react"
+import { Canvas, useThree } from "@react-three/fiber"
+import { useGLTF, OrbitControls } from "@react-three/drei"
+import { Suspense, useMemo } from "react"
 import * as THREE from "three"
 import { recentre, prepareLedOn } from "@/lib/gltf"
 import { PostFx } from "@/components/PostFx"
@@ -11,6 +11,9 @@ import { Studio } from "@/components/Studio"
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
 const REST_YAW = -0.5
+// this stage blends into the page rather than reading as a separate photo:
+// background, floor and fog-free light all sit on the site's paper colour
+const PAPER = "#f3f0e9"
 
 export const COLORS = [
   { id: "kobolt", label: "Kobolt", hex: "#12305e" },
@@ -19,13 +22,11 @@ export const COLORS = [
   { id: "grafitt", label: "Grafitt", hex: "#242424" },
 ] as const
 
-// Slow idle spin, drag-to-turn like a product-shot turntable — a single
-// finger/pointer is enough, no gesture vocabulary to learn.
+// Free-orbit product shot: OrbitControls with damping, full 360° around the
+// vertical axis, capped just above the floor so the camera never dives under
+// the ground plane. No zoom/pan: the object is the whole subject.
 function Turntable({ colorId }: { colorId: string }) {
   const gltf = useGLTF(MODEL_URL)
-  const group = useRef<THREE.Group>(null)
-  const yaw = useRef(REST_YAW)
-  const drag = useRef<{ x: number; yaw: number } | null>(null)
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
 
@@ -60,14 +61,12 @@ function Turntable({ colorId }: { colorId: string }) {
     baseMat?.color.copy(col)
   }, [colorId, shellMat, baseMat])
 
+  // initial framing only — from here on OrbitControls owns the camera
   useMemo(() => {
     const aspect = size.width / size.height
     const cam = camera as THREE.PerspectiveCamera
     cam.fov = 30
     const halfV = Math.tan((cam.fov / 2) * (Math.PI / 180))
-    // frame the cube's full height (it stands from y=0 to y=2*halfHeight) plus
-    // margin — this stage is landscape (4:3), so the vertical extent is the
-    // binding constraint; too-small a frame here crops the rounded top
     const half = halfHeight * 1.5
     const need = (half * 1.12) / Math.min(1, aspect)
     const dist = need / halfV + 0.2
@@ -77,54 +76,25 @@ function Turntable({ colorId }: { colorId: string }) {
     cam.near = 0.1
     cam.far = 100
     cam.aspect = aspect
-    cam.lookAt(0, halfHeight, 0)
     cam.updateProjectionMatrix()
   }, [camera, size, halfHeight])
 
-  // rest at a fixed flattering angle (no random tumble) — drag to look around,
-  // then spring back, rather than an unattended spin that can land edge-on
-  useFrame(() => {
-    if (!drag.current) yaw.current += (REST_YAW - yaw.current) * 0.1
-    if (group.current) group.current.rotation.y = yaw.current
-  })
-
-  const onDown = (e: any) => {
-    e.stopPropagation()
-    e.target?.setPointerCapture?.(e.pointerId)
-    drag.current = { x: e.clientX, yaw: yaw.current }
-  }
-  const onMove = (e: any) => {
-    if (!drag.current) return
-    yaw.current = drag.current.yaw + (e.clientX - drag.current.x) * 0.012
-  }
-  const onUp = () => {
-    drag.current = null
-  }
-
-  return (
-    <group
-      ref={group}
-      position={[0, halfHeight, 0]}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-    >
-      <group scale={scale}>
-        <primitive object={object} dispose={null} />
-      </group>
-    </group>
-  )
-}
-
-function Scene({ colorId }: { colorId: string }) {
   return (
     <>
-      <Studio />
-
-      <Suspense fallback={null}>
-        <Turntable colorId={colorId} />
-      </Suspense>
+      <group position={[0, halfHeight, 0]} rotation={[0, REST_YAW, 0]}>
+        <group scale={scale}>
+          <primitive object={object} dispose={null} />
+        </group>
+      </group>
+      <OrbitControls
+        makeDefault
+        target={[0, halfHeight, 0]}
+        enablePan={false}
+        enableZoom={false}
+        enableDamping
+        dampingFactor={0.08}
+        maxPolarAngle={Math.PI / 2 - 0.04}
+      />
     </>
   )
 }
@@ -141,9 +111,12 @@ export default function ColorScene({ colorId }: { colorId: string }) {
       }}
       style={{ touchAction: "none" }}
     >
-      <color attach="background" args={["#e9e6dd"]} />
-      <Scene colorId={colorId} />
-      <PostFx aoRadius={0.16} aoIntensity={0.9} />
+      <color attach="background" args={[PAPER]} />
+      <Studio floorColor={PAPER} />
+      <Suspense fallback={null}>
+        <Turntable colorId={colorId} />
+      </Suspense>
+      <PostFx aoRadius={0.16} aoIntensity={0.9} vignette={false} toneMap={false} />
     </Canvas>
   )
 }

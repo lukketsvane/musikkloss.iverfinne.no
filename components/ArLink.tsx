@@ -20,7 +20,7 @@ export function ArLink() {
     <a className="ar-link" rel="ar" href="/microbit_cube.usdz">
       {/* Quick Look requires the anchor's first child to be an <img> */}
       <img src="/ar.svg" alt="" width={22} height={22} />
-      <span>Sjå klossen i AR — i full storleik, på ditt bord</span>
+      <span>Sjå klossen i AR, i full storleik, på ditt bord</span>
     </a>
   )
 }

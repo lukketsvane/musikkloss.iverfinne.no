@@ -5,7 +5,7 @@
 // stands on. ColorScene, DimensionScene and GestureScene all shoot in this
 // same "room" so the object reads as one physical thing across sections.
 // (LedDetail keeps its own tighter macro lighting.)
-export function Studio({ shadowSpan = 1.6 }: { shadowSpan?: number }) {
+export function Studio({ shadowSpan = 1.6, floorColor = "#e3dfd4" }: { shadowSpan?: number; floorColor?: string }) {
   return (
     <>
       <ambientLight intensity={0.75} color="#fff3e3" />
@@ -25,9 +25,10 @@ export function Studio({ shadowSpan = 1.6 }: { shadowSpan?: number }) {
       </directionalLight>
       <directionalLight position={[6, 5, 4]} intensity={0.8} color="#bcd2ff" />
 
+      {/* big enough that a freely orbiting camera never sees the floor's edge */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#e3dfd4" roughness={1} metalness={0} />
+        <planeGeometry args={[80, 80]} />
+        <meshStandardMaterial color={floorColor} roughness={1} metalness={0} />
       </mesh>
     </>
   )

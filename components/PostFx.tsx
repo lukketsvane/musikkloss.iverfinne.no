@@ -12,13 +12,28 @@ import { ToneMappingMode } from "postprocessing"
 // view, can cover most of a small recessed feature (the LED dots) and crush an
 // emissive material's glow under it. Callers showing small/recessed detail at
 // hero distance should pass a smaller aoRadius.
-export function PostFx({ aoRadius = 0.8, aoIntensity = 1.3 }: { aoRadius?: number; aoIntensity?: number }) {
-  return (
-    <EffectComposer multisampling={0}>
-      <N8AO aoRadius={aoRadius} intensity={aoIntensity} distanceFalloff={1} halfRes color="#1c160e" />
-      <Vignette offset={0.35} darkness={0.22} />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <SMAA />
-    </EffectComposer>
-  )
+//
+// Stages meant to blend seamlessly into the page turn `vignette` and `toneMap`
+// off: the vignette's dark corners and ACES's compression of near-white both
+// make the canvas background visibly differ from the page behind it. Skipping
+// ACES also renders materials at their raw hex values, which is exactly what a
+// colour picker wants.
+export function PostFx({
+  aoRadius = 0.8,
+  aoIntensity = 1.3,
+  vignette = true,
+  toneMap = true,
+}: {
+  aoRadius?: number
+  aoIntensity?: number
+  vignette?: boolean
+  toneMap?: boolean
+}) {
+  const effects = [
+    <N8AO key="ao" aoRadius={aoRadius} intensity={aoIntensity} distanceFalloff={1} halfRes color="#1c160e" />,
+  ]
+  if (vignette) effects.push(<Vignette key="vignette" offset={0.35} darkness={0.22} />)
+  if (toneMap) effects.push(<ToneMapping key="tonemap" mode={ToneMappingMode.ACES_FILMIC} />)
+  effects.push(<SMAA key="smaa" />)
+  return <EffectComposer multisampling={0}>{effects}</EffectComposer>
 }

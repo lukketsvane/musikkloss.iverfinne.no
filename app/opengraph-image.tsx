@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og"
 
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
-export const alt = "musikkloss — ein gesturstyrt musikkloss bygd på micro:bit V2"
+export const alt = "musikkloss, ein gesturstyrt musikkloss bygd på micro:bit V2"
 
 // Social share card drawn in the site's own language: paper ground, cobalt
 // block with the quarter-rounded top edge, the 5×5 LED grid glowing through.

@@ -15,14 +15,14 @@ const DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://musikkloss.iverfinne.no"),
-  title: "musikkloss — micro:bit V2",
+  title: "musikkloss · micro:bit V2",
   description: DESCRIPTION,
   applicationName: "musikkloss",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: "musikkloss",
-    title: "musikkloss — micro:bit V2",
+    title: "musikkloss · micro:bit V2",
     description: DESCRIPTION,
     url: "https://musikkloss.iverfinne.no",
   },

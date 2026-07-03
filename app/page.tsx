@@ -39,24 +39,36 @@ export default function Page() {
 
       <main className="wrap">
         <section className="hero">
-          <h1 className="serif">
-            musikk&shy;klossen
-            <br />
-            du <em>vrir</em> på.
-          </h1>
-          <p className="lede">
-            Ein kloss du held i handa. Vri han ein veg så spelar musikken; vri han ein annan så
-            hoppar han vidare. Inga skjerm, ingen knappar — berre form.
-          </p>
-          <div className="meta">
-            <div>
-              <b>Form</b>half cylinder
+          <div className="hero-grid">
+            <div className="hero-copy">
+              <h1 className="serif">
+                musikk&shy;klossen
+                <br />
+                du <em>vrir</em> på.
+              </h1>
+              <p className="lede">
+                Ein kloss du held i handa. Vri han ein veg så spelar musikken; vri han ein annan så
+                hoppar han vidare. Inga skjerm, ingen knappar. Berre form.
+              </p>
+              <p className="lede-sub">
+                Prøv sjølv: dra i klossen her for å vri og vippa han, so styrer du ein ekte
+                Spotify-spelar. Same gestar som den ekte klossen bruker. Eit lite trykk er pause;
+                balanser han på den runde kanten for shuffle.
+              </p>
+              <div className="meta">
+                <div>
+                  <b>Form</b>half cylinder
+                </div>
+                <div>
+                  <b>Kjerne</b>micro:bit V2
+                </div>
+                <div>
+                  <b>Kropp</b>3D-printa kobolt
+                </div>
+              </div>
             </div>
-            <div>
-              <b>Kjerne</b>micro:bit V2
-            </div>
-            <div>
-              <b>Kropp</b>3D-printa kobolt
+            <div className="hero-player">
+              <GesturePlayer />
             </div>
           </div>
         </section>
@@ -68,7 +80,7 @@ export default function Page() {
               <h2 className="serif">Ein massiv liten ting.</h2>
               <p>
                 Kvart-runden på toppen gjev klossen ei retning utan å rope om det. LED-rutenettet
-                glør gjennom eit 1,2 mm skin — meir lampe enn skjerm. Kobolt, matt, med mjukt runda
+                glør gjennom eit 1,2 mm skin, meir lampe enn skjerm. Kobolt, matt, med mjukt runda
                 kantar; eit leiketøy-uttrykk i måla tre.
               </p>
               <p>
@@ -114,7 +126,7 @@ export default function Page() {
               <div className="k">mål</div>
               <h2 className="serif">Får plass i handa.</h2>
               <p>
-                62 × 60 × 42 millimeter — lita nok til å liggja i ei hand, tung nok til å kjennast
+                62 × 60 × 42 millimeter. Lita nok til å liggja i ei hand, tung nok til å kjennast
                 ekte. Kvar flate er målsett ned til millimeteren.
               </p>
             </Reveal>
@@ -131,8 +143,8 @@ export default function Page() {
               <div className="k">farge</div>
               <h2 className="serif">Din eigen kloss.</h2>
               <p>
-                Kvar kloss vert 3D-printa i PLA — same form, ulikt pigment. Drei han rundt og vel
-                fargen din.
+                Kvar kloss vert 3D-printa i PLA: same form, ulikt pigment. Drei han fritt rundt og
+                vel fargen din.
               </p>
             </Reveal>
             <Reveal delay={120}>
@@ -144,38 +156,17 @@ export default function Page() {
         <section className="block">
           <div className="two">
             <Reveal>
-              <div className="k">styring</div>
-              <h2 className="serif">Same vri, ekte Spotify.</h2>
-              <p>
-                Ingen knappar, ingen app. Vri klossen til høgre so spelar musikken; vri til venstre
-                so hoppar han vidare. Vipp han framover eller bakover for spor fram og tilbake. Eit
-                lite trykk er pause.
-              </p>
-              <p>
-                Prøv sjølv, under — vri og vipp klossen, so styrer du ein ekte Spotify-spelar. Same
-                gest som den ekte klossen bruker.
-              </p>
-            </Reveal>
-            <Reveal delay={120}>
-              <GesturePlayer />
-            </Reveal>
-          </div>
-        </section>
-
-        <section className="block">
-          <div className="two">
-            <Reveal>
               <div className="k">bygg</div>
               <h2 className="serif">Bygg din eigen.</h2>
               <p>
                 Alt du treng er fritt tilgjengeleg: print-filene, fastvara til micro:biten og
-                følgjeappen for iOS. Print skalet, skru fast brettet, flash koden — så har du
+                følgjeappen for iOS. Print skalet, skru fast brettet, flash koden, så har du
                 klossen i handa.
               </p>
               <ul className="bom">
                 <li>
                   <span>micro:bit V2</span>
-                  <span>hjernen — akselerometer, kompass, Bluetooth</span>
+                  <span>hjernen: akselerometer, kompass, Bluetooth</span>
                 </li>
                 <li>
                   <span>PLA-filament</span>
@@ -244,7 +235,7 @@ export default function Page() {
 
       <footer>
         <div className="wrap">
-          <div>© 2026 Iver Finne — half cylinder / musikkloss</div>
+          <div>© 2026 Iver Finne · half cylinder / musikkloss</div>
           <div>
             <a href="https://iverfinne.no" target="_blank" rel="noopener">
               iverfinne.no

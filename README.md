@@ -30,7 +30,9 @@ pnpm typecheck  # tsc --noEmit
 | Sti | Kva |
 | --- | --- |
 | `app/` | App Router: side, layout, OG-bilete, ikon, manifest, sitemap |
-| `components/GesturePlayer.tsx` | Spotify-embed + tastatur, koplar gestene til avspeling |
+| `components/GesturePlayer.tsx` | Spotify-avspeling (full via Web Playback SDK når innlogga, embed elles) + tastatur |
+| `lib/spotify.ts` | PKCE-innlogging, token-fornying, Web API-kall (app: KLOSSMAJOR) |
+| `app/api/auth/callback/spotify/` | OAuth-redirect: sender ?code tilbake til sida |
 | `components/GestureScene.tsx` | Dra-gestene (vri/vipp/balanser) på 3D-klossen |
 | `components/ColorScene.tsx` / `ColorPicker.tsx` | Dreieskive + fargeval |
 | `components/DimensionScene.tsx` | Måltekning med callout-linjer |

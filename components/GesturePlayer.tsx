@@ -3,14 +3,22 @@
 import dynamic from "next/dynamic"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { LazyStage } from "@/components/LazyStage"
+import { accessToken, beginLogin, completeLogin, hasSession, logout, webApi } from "@/lib/spotify"
 
 const GestureScene = dynamic(() => import("@/components/GestureScene"), { ssr: false })
 
-// Real Spotify, played through Spotify's own official Embed IFrame API — no
-// backend, no keys: the iframe IS the real Spotify player (art, title,
-// progress; full tracks if you're signed in to Spotify, 30s previews
-// otherwise). Tracks are pulled straight off Aphex Twin's own Spotify artist
-// page. The 3D cube's turn/flip/balance gestures drive it via the controller.
+// Two playback modes, chosen at mount:
+//
+//  "full"  - the visitor is logged in with Spotify. The page registers itself
+//            as a Spotify Connect device via the Web Playback SDK and the
+//            gestures steer real, full-length playback on the visitor's own
+//            account. Requires Premium (the SDK's rule, not ours).
+//  "embed" - everyone else. Spotify's official Embed IFrame API: no keys, no
+//            login; full tracks if signed in to Spotify in the browser, 30 s
+//            previews otherwise.
+//
+// Full mode falls back to embed if the SDK can't run here (mobile browsers,
+// no Premium), with a short explanation instead of a dead player.
 const TRACKS = [
   "spotify:track:7o2AeQZzfCERsRmOM86EcB", // Xtal
   "spotify:track:643gyipSU7dkmrFhJ8UAIm", // Pulsewidth
@@ -24,28 +32,63 @@ const TRACKS = [
   "spotify:track:3JJ4BoL9WVHk4Yye2EGJC7", // Flim
 ]
 
-const API_SRC = "https://open.spotify.com/embed/iframe-api/v1"
+const EMBED_API_SRC = "https://open.spotify.com/embed/iframe-api/v1"
+const SDK_SRC = "https://sdk.scdn.co/spotify-player.js"
 const READY_TIMEOUT_MS = 8000
 
+type Mode = "detect" | "embed" | "full"
+type Track = { name: string; artists: string; art: string }
+
 export default function GesturePlayer() {
-  const embedRef = useRef<HTMLDivElement>(null)
-  const controller = useRef<any>(null)
-  const index = useRef(0)
-  const pendingUri = useRef<string | null>(null)
-  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const hasStarted = useRef(false)
-  const [ready, setReady] = useState(false)
-  const readyRef = useRef(false)
-  const [failed, setFailed] = useState(false)
+  const [mode, setMode] = useState<Mode>("detect")
+  const modeRef = useRef<Mode>("detect")
+  modeRef.current = mode
+
+  // ---- shared gesture/play state -------------------------------------------
   const [isPlaying, setIsPlaying] = useState(false)
   const [shuffle, setShuffle] = useState(false)
   const shuffleRef = useRef(false)
   shuffleRef.current = shuffle
 
+  // ---- embed mode ------------------------------------------------------------
+  const embedRef = useRef<HTMLDivElement>(null)
+  const controller = useRef<any>(null)
+  const index = useRef(0)
+  const pendingUri = useRef<string | null>(null)
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const embedStarted = useRef(false)
+  const [embedReady, setEmbedReady] = useState(false)
+  const embedReadyRef = useRef(false)
+  const [embedFailed, setEmbedFailed] = useState(false)
+
+  // ---- full mode ---------------------------------------------------------------
+  const player = useRef<any>(null)
+  const deviceId = useRef<string | null>(null)
+  const fullStarted = useRef(false) // has this device begun a playback session?
+  const [track, setTrack] = useState<Track | null>(null)
+  const [fullNote, setFullNote] = useState<string | null>(null)
+
+  // ---- mode detection: URL callback code beats stored session -------------------
+  useEffect(() => {
+    const url = new URL(location.href)
+    const code = url.searchParams.get("spotify_code")
+    const error = url.searchParams.get("spotify_error")
+    if (code || error) {
+      url.searchParams.delete("spotify_code")
+      url.searchParams.delete("spotify_error")
+      history.replaceState(null, "", url.pathname + url.search)
+    }
+    if (code) {
+      completeLogin(code).then((tokens) => setMode(tokens ? "full" : "embed"))
+    } else {
+      setMode(hasSession() ? "full" : "embed")
+    }
+  }, [])
+
+  // ---- embed lifecycle (only when in embed mode) --------------------------------
   const startPending = useCallback((c: any) => {
-    const uri = pendingUri.current
-    if (!uri) return
-    hasStarted.current = true
+    if (!pendingUri.current) return
+    embedStarted.current = true
     try {
       c.resume()
     } catch {}
@@ -56,15 +99,12 @@ export default function GesturePlayer() {
     }
   }, [])
 
-  // create the Spotify embed controller once (this component is not lazily
-  // unmounted, so the controller persists for the page's lifetime). If the
-  // embed never signals "ready" (script blocked, network down, iframe
-  // sandboxed), fall back to a direct link instead of hanging forever.
   useEffect(() => {
+    if (mode !== "embed") return
     let cancelled = false
     let readyTimer: ReturnType<typeof setTimeout> | null = null
     const make = (IFrameAPI: any) => {
-      if (cancelled || !embedRef.current) return
+      if (cancelled || !embedRef.current || controller.current) return
       IFrameAPI.createController(
         embedRef.current,
         { uri: TRACKS[0], width: "100%", height: "80" },
@@ -72,18 +112,13 @@ export default function GesturePlayer() {
           controller.current = ctrl
           ctrl.addListener("ready", () => {
             if (readyTimer) clearTimeout(readyTimer)
-            readyRef.current = true
-            setReady(true)
-            // a slow embed can beat the fallback timeout to the punch — if it
-            // does come alive after we've already given up, withdraw the
-            // failure message rather than showing both states at once
-            setFailed(false)
+            embedReadyRef.current = true
+            setEmbedReady(true)
+            setEmbedFailed(false) // a late ready withdraws an earlier timeout
           })
           ctrl.addListener("playback_update", (e: any) => {
             setIsPlaying(!e.data.isPaused)
-            // confirm the just-requested track actually swapped in before
-            // resuming it — event-driven, not a guessed timeout, so a slow
-            // network never races a stale play() against the old track
+            // confirm the requested track actually swapped in before resuming
             if (pendingUri.current && e.data.playingURI === pendingUri.current) {
               startPending(ctrl)
             }
@@ -97,16 +132,15 @@ export default function GesturePlayer() {
     } else if (!document.getElementById("spotify-iframe-api")) {
       const s = document.createElement("script")
       s.id = "spotify-iframe-api"
-      s.src = API_SRC
+      s.src = EMBED_API_SRC
       s.async = true
-      s.onerror = () => setFailed(true)
+      s.onerror = () => setEmbedFailed(true)
       document.body.appendChild(s)
     }
-    // fail on "never became READY", not "controller object missing" — a
-    // controller can be created yet never signal ready (blocked iframe),
-    // which previously left the "Koplar til Spotify…" spinner up forever
+    // fail on "never became ready", not "controller missing" - a created but
+    // blocked iframe would otherwise show the connecting note forever
     readyTimer = setTimeout(() => {
-      if (!cancelled && !readyRef.current) setFailed(true)
+      if (!cancelled && !embedReadyRef.current) setEmbedFailed(true)
     }, READY_TIMEOUT_MS)
     return () => {
       cancelled = true
@@ -116,10 +150,11 @@ export default function GesturePlayer() {
         controller.current?.destroy?.()
       } catch {}
       controller.current = null
+      embedReadyRef.current = false
     }
-  }, [startPending])
+  }, [mode, startPending])
 
-  const load = useCallback(
+  const loadEmbedTrack = useCallback(
     (i: number) => {
       const c = controller.current
       if (!c) return
@@ -127,17 +162,13 @@ export default function GesturePlayer() {
       const uri = TRACKS[index.current]
       pendingUri.current = uri
       c.loadEntity(uri)
-      // fallback in case playback_update never reports this exact URI (some
-      // builds coalesce updates) — still resolves the pending play eventually
       if (pendingTimer.current) clearTimeout(pendingTimer.current)
       pendingTimer.current = setTimeout(() => startPending(c), 1200)
     },
     [startPending],
   )
 
-  // when balanced on its rounded edge, the cube is "shuffling" — skips pick a
-  // random track instead of the next/previous one in order, same as toggling
-  // shuffle on a real player
+  // embed-mode shuffle picks a random other track; full mode asks Spotify itself
   const pickIndex = useCallback((dir: 1 | -1) => {
     if (shuffleRef.current && TRACKS.length > 1) {
       let r = index.current
@@ -147,26 +178,151 @@ export default function GesturePlayer() {
     return index.current + dir
   }, [])
 
-  const onTogglePlay = useCallback(() => controller.current?.togglePlay(), [])
+  // ---- full-mode lifecycle (Web Playback SDK) --------------------------------
+  useEffect(() => {
+    if (mode !== "full") return
+    let cancelled = false
+    const init = () => {
+      if (cancelled || player.current) return
+      const p = new (window as any).Spotify.Player({
+        name: "musikkloss",
+        getOAuthToken: (cb: (t: string) => void) => {
+          accessToken().then((t) => {
+            if (t) cb(t)
+          })
+        },
+        volume: 0.7,
+      })
+      p.addListener("ready", ({ device_id }: { device_id: string }) => {
+        deviceId.current = device_id
+      })
+      p.addListener("not_ready", () => {
+        deviceId.current = null
+      })
+      p.addListener("player_state_changed", (s: any) => {
+        if (!s) return
+        fullStarted.current = true
+        setIsPlaying(!s.paused)
+        setShuffle(!!s.shuffle)
+        const t = s.track_window?.current_track
+        if (t) {
+          setTrack({
+            name: t.name,
+            artists: (t.artists || []).map((a: any) => a.name).join(", "),
+            art: t.album?.images?.[0]?.url ?? "",
+          })
+        }
+      })
+      // browsers the SDK can't run in (most mobile ones) or non-Premium
+      // accounts: say why, then hand over to the embed
+      p.addListener("initialization_error", () => {
+        setFullNote("Nettlesaren støttar ikkje full avspeling, so du får den innebygde spelaren i staden.")
+        setMode("embed")
+      })
+      p.addListener("account_error", () => {
+        setFullNote("Full avspeling krev Spotify Premium, so du får den innebygde spelaren i staden.")
+        setMode("embed")
+      })
+      p.addListener("authentication_error", () => {
+        logout()
+        setFullNote("Spotify-innlogginga gjekk ut. Logg inn på nytt.")
+        setMode("embed")
+      })
+      p.connect()
+      player.current = p
+    }
+    ;(window as any).onSpotifyWebPlaybackSDKReady = init
+    if ((window as any).Spotify?.Player) init()
+    else if (!document.getElementById("spotify-sdk")) {
+      const s = document.createElement("script")
+      s.id = "spotify-sdk"
+      s.src = SDK_SRC
+      s.async = true
+      s.onerror = () => {
+        setFullNote("Fekk ikkje lasta Spotify-spelaren, so du får den innebygde i staden.")
+        setMode("embed")
+      }
+      document.body.appendChild(s)
+    }
+    return () => {
+      cancelled = true
+      try {
+        player.current?.disconnect?.()
+      } catch {}
+      player.current = null
+      deviceId.current = null
+      fullStarted.current = false
+    }
+  }, [mode])
+
+  // start a fresh session on this device with the site's playlist
+  const seedFullPlayback = useCallback(() => {
+    if (!deviceId.current) return
+    webApi(`/me/player/play?device_id=${deviceId.current}`, "PUT", { uris: TRACKS })
+  }, [])
+
+  // ---- gesture callbacks: one vocabulary, two players --------------------------
   const onPlay = useCallback(() => {
+    if (modeRef.current === "full") {
+      if (fullStarted.current) player.current?.resume()
+      else seedFullPlayback()
+      return
+    }
     const c = controller.current
     if (!c) return
-    // resume() no-ops until something has actually been loaded/played once;
-    // track that explicitly rather than relying on a postMessage call to
-    // throw (it won't) to decide whether play() is needed instead
-    if (hasStarted.current) c.resume()
+    if (embedStarted.current) c.resume()
     else {
-      hasStarted.current = true
+      embedStarted.current = true
       c.play()
     }
+  }, [seedFullPlayback])
+
+  const onTogglePlay = useCallback(() => {
+    if (modeRef.current === "full") {
+      if (fullStarted.current) player.current?.togglePlay()
+      else seedFullPlayback()
+      return
+    }
+    controller.current?.togglePlay()
+  }, [seedFullPlayback])
+
+  const onNext = useCallback(() => {
+    if (modeRef.current === "full") {
+      if (fullStarted.current) player.current?.nextTrack()
+      else seedFullPlayback()
+      return
+    }
+    loadEmbedTrack(pickIndex(1))
+  }, [loadEmbedTrack, pickIndex, seedFullPlayback])
+
+  const onPrev = useCallback(() => {
+    if (modeRef.current === "full") {
+      if (fullStarted.current) player.current?.previousTrack()
+      else seedFullPlayback()
+      return
+    }
+    loadEmbedTrack(pickIndex(-1))
+  }, [loadEmbedTrack, pickIndex, seedFullPlayback])
+
+  const onBalanceChange = useCallback((balanced: boolean) => {
+    setShuffle(balanced)
+    if (modeRef.current === "full" && deviceId.current) {
+      webApi(`/me/player/shuffle?state=${balanced}&device_id=${deviceId.current}`, "PUT")
+    }
   }, [])
-  const onNext = useCallback(() => load(pickIndex(1)), [load, pickIndex])
-  const onPrev = useCallback(() => load(pickIndex(-1)), [load, pickIndex])
-  const onBalanceChange = useCallback((balanced: boolean) => setShuffle(balanced), [])
+
+  const onLogout = useCallback(() => {
+    try {
+      player.current?.disconnect?.()
+    } catch {}
+    logout()
+    setTrack(null)
+    setFullNote(null)
+    setMode("embed")
+  }, [])
 
   // keyboard fallback for the pointer-only cube gestures, mapped onto the
-  // same vocabulary: → turn-right = play, ← turn-left = skip, ↓/↑ flip =
-  // next/previous, space = tap = pause/play
+  // same vocabulary: arrows = turn/flip, space = tap
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const actions: Record<string, () => void> = {
@@ -179,7 +335,7 @@ export default function GesturePlayer() {
       }
       const act = actions[e.key]
       if (!act) return
-      e.preventDefault() // keep space/arrows from scrolling the page
+      e.preventDefault()
       act()
     },
     [onPlay, onNext, onPrev, onTogglePlay],
@@ -215,17 +371,56 @@ export default function GesturePlayer() {
       )}
 
       <div className="spotify-card">
-        <div ref={embedRef} className="spotify-embed" />
-        {!ready && !failed && <div className="spotify-loading">Koplar til Spotify…</div>}
-        {failed && (
-          <div className="spotify-loading">
-            Fekk ikkje kontakt med Spotify —{" "}
-            <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
-              opne i Spotify
-            </a>
+        {mode === "detect" && <div className="spotify-loading">Koplar til Spotify…</div>}
+
+        {mode === "full" && (
+          <div className="np">
+            {track ? (
+              <>
+                {track.art && <img className="np-art" src={track.art} alt="" width={56} height={56} />}
+                <div className="np-meta">
+                  <b>{track.name}</b>
+                  <span>{track.artists}</span>
+                </div>
+                <span className={`np-dot${isPlaying ? " on" : ""}`} aria-hidden="true" />
+              </>
+            ) : (
+              <div className="np-meta">
+                <b>Klar til å spela</b>
+                <span>Vri klossen til høgre for å starta musikken på kontoen din.</span>
+              </div>
+            )}
+            <button type="button" className="np-logout" onClick={onLogout}>
+              logg ut
+            </button>
           </div>
         )}
+
+        {mode === "embed" && (
+          <>
+            <div ref={embedRef} className="spotify-embed" />
+            {!embedReady && !embedFailed && <div className="spotify-loading">Koplar til Spotify…</div>}
+            {embedFailed && (
+              <div className="spotify-loading">
+                Fekk ikkje kontakt med Spotify.{" "}
+                <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
+                  Opne i Spotify
+                </a>
+              </div>
+            )}
+          </>
+        )}
       </div>
+
+      {mode === "embed" && (
+        <div className="spotify-upgrade">
+          {fullNote && <p className="spotify-note">{fullNote}</p>}
+          <button type="button" className="spotify-login" onClick={() => beginLogin()}>
+            Logg inn med Spotify
+          </button>
+          <span className="spotify-login-why">for heile spor på din eigen konto</span>
+        </div>
+      )}
     </div>
   )
 }
