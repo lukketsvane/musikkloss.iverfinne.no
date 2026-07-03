@@ -12,17 +12,21 @@ import { Studio } from "@/components/Studio"
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
 const SENS = 0.011 // radians of turn/flip per pixel dragged (desktop-width canvas)
-const DEADZONE = 6 // px before a drag locks to an axis
-const COMMIT_DEG = 42 // past this, the drag commits a 90° step + fires an action
+const DEADZONE = 10 // px before a drag locks to an axis
+const COMMIT_DEG = 28 // past this, releasing commits a 90° step + fires an action
+const FLICK_SPEED = 0.5 // px/ms: a fast short swipe commits too...
+const FLICK_MIN_DEG = 9 // ...as long as it moved at least this far
 const LIE_DEBOUNCE_MS = 1200 // a pause must LAST before the cube lies down
+const RELIE_MS = 2500 // optimistic stand-up falls back down if music never starts
 const EASE = 0.18 // settle easing at rest...
-const DRAG_EASE = 0.55 // ...but while a finger is down the cube must track it
+const DRAG_EASE = 0.65 // ...but while a finger is down the cube must track it
+const LED_FLASH_MS = 450 // the block acknowledges every committed gesture
 
-// a genuinely diagonal drag (neither mostly horizontal nor mostly vertical)
+// a TRULY diagonal drag (a narrow 45°-ish band; sloppy swipes stay turn/flip)
 // tips the cube up onto its one rounded edge instead of turning/flipping —
 // a distinct pose, toggled, not a 90° snap
-const DIAG_MIN_DEG = 25 // drag angle from horizontal must fall in this band...
-const DIAG_MAX_DEG = 65 // ...to count as diagonal rather than turn/flip
+const DIAG_MIN_DEG = 36 // drag angle from horizontal must fall in this band...
+const DIAG_MAX_DEG = 54 // ...to count as diagonal rather than turn/flip
 const BALANCE_DRAG_PX = 150 // px of diagonal drag for a full 0→1 preview (desktop)
 const BALANCE_COMMIT_T = 0.55
 // The shell's rounded feature is a single edge (not a vertical corner): it
@@ -138,12 +142,19 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
       rest.current = standing.current.clone()
     }
   }
+  const via = useRef<THREE.Quaternion | null>(null) // transient tumble waypoint
+  const ledFlash = useRef(0) // when a gesture last committed (LED acknowledgment)
+  const reLie = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drag = useRef<{
     id: number
     x: number
     y: number
     axis: null | "turn" | "flip" | "balance"
     ang: number
+    lastT: number
+    lastX: number
+    lastY: number
+    speed: number // px/ms, smoothed — lets a quick flick commit a step
   } | null>(null)
 
   const { object, scale, he } = useMemo(() => {
@@ -265,7 +276,13 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
       )
       cam.lookAt(camTarget.current)
     }
-    let target = d && d.axis ? preview(d.axis, d.ang) : rest.current
+    // priority: live drag preview > tumble follow-through > resting pose
+    let target = d && d.axis ? preview(d.axis, d.ang) : (via.current ?? rest.current)
+    // once the tumble waypoint is reached, ease onward to the resting pose
+    if (!d && via.current && Math.abs(live.current.dot(via.current)) > 0.998) {
+      via.current = null
+      target = rest.current
+    }
     // how far into the balanced pose the live orientation is right now — 0 at
     // upright, 1 fully balanced — so the contact-point correction below can
     // fade in/out with the same drag that's driving the rotation itself
@@ -289,10 +306,13 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
     g.position.y = support(live.current, he) - BALANCE_CONTACT_INSET_MM * scale * balanceBlend
 
     if (ledMat.current) {
-      const now = performance.now() / 1000
-      const pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 2.1)
-      const lvl = playing.current ? 8 + 6 * pulse : 3
-      ledMat.current.emissiveIntensity += (lvl - ledMat.current.emissiveIntensity) * 0.08
+      const nowMs = performance.now()
+      const pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin((nowMs / 1000) * 2.1)
+      // a committed gesture flashes the LEDs bright immediately — instant
+      // feedback even while the music itself is still catching up
+      const flashing = nowMs - ledFlash.current < LED_FLASH_MS
+      const lvl = flashing ? 17 : playing.current ? 8 + 6 * pulse : 3
+      ledMat.current.emissiveIntensity += (lvl - ledMat.current.emissiveIntensity) * (flashing ? 0.35 : 0.08)
     }
   })
 
@@ -301,13 +321,31 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
     if (drag.current) return
     if (e.button !== 0 && e.pointerType === "mouse") return
     gl.domElement.style.cursor = "grabbing"
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, ang: 0 }
+    via.current = null // a new grab overrides any tumble still finishing
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      axis: null,
+      ang: 0,
+      lastT: e.timeStamp,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      speed: 0,
+    }
   }
   const onMove = (e: PointerEvent) => {
     const d = drag.current
     if (!d || e.pointerId !== d.id) return
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
+    // smoothed pointer speed so releasing a fast short swipe still commits
+    const dt = Math.max(1, e.timeStamp - d.lastT)
+    const moved = Math.hypot(e.clientX - d.lastX, e.clientY - d.lastY)
+    d.speed = 0.6 * d.speed + 0.4 * (moved / dt)
+    d.lastT = e.timeStamp
+    d.lastX = e.clientX
+    d.lastY = e.clientY
     if (!d.axis) {
       if (Math.hypot(dx, dy) < DEADZONE) return
       const angleFromHorizontal = THREE.MathUtils.radToDeg(Math.atan2(Math.abs(dy), Math.abs(dx)))
@@ -353,8 +391,27 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
       return
     }
     const deg = THREE.MathUtils.radToDeg(d.ang)
-    const step = Math.abs(deg) >= COMMIT_DEG ? Math.sign(deg) : 0
+    // a long-enough pull commits — and so does a quick flick that clearly
+    // moved in the axis direction, which is how thumbs actually gesture
+    let step = Math.abs(deg) >= COMMIT_DEG ? Math.sign(deg) : 0
+    if (step === 0 && d.speed >= FLICK_SPEED && Math.abs(deg) >= FLICK_MIN_DEG) {
+      step = Math.sign(deg)
+    }
     if (step !== 0) {
+      ledFlash.current = performance.now() // the block acknowledges instantly
+      // every music gesture implies playback: stand up optimistically now
+      // instead of waiting seconds for the player to confirm; if nothing
+      // actually starts, lie back down shortly after
+      const standOptimistically = () => {
+        lying.current = false
+        if (reLie.current) clearTimeout(reLie.current)
+        reLie.current = setTimeout(() => {
+          if (!playing.current && !balanced.current && !lying.current && !drag.current) {
+            lying.current = true
+            settle()
+          }
+        }, RELIE_MS)
+      }
       if (d.axis === "turn") {
         // turns persist as yaw — the cube keeps standing (or balancing)
         const q = new THREE.Quaternion().setFromAxisAngle(WORLD_Y, (Math.PI / 2) * step)
@@ -363,6 +420,8 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
           // spinning on the edge: pose and edge line turn together
           balanceQ.current = q.clone().multiply(balanceQ.current)
           balanceAxis.current.applyQuaternion(q)
+        } else {
+          standOptimistically()
         }
         settle()
       } else if (balanced.current) {
@@ -371,9 +430,13 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
         onBalanceChange(false)
         settle()
       } else {
-        // flips tip the cube over and SET IT BACK — the pose stays a pure
-        // function of the playback state, so skipping tracks can never leave
-        // the cube lying down while the music plays
+        // flips complete the FULL tumble the drag started (follow-through,
+        // not a rubber-band snap-back), then the cube rights itself onto the
+        // playing pose — so a skip both looks and sounds like something
+        via.current = new THREE.Quaternion()
+          .setFromAxisAngle(WORLD_X, (Math.PI / 2) * step)
+          .multiply(rest.current)
+        standOptimistically()
         settle()
       }
       // map the committed step to a playback action, mirroring the product's
@@ -405,6 +468,7 @@ function Rig({ isPlaying, shuffle, onPlay, onNext, onPrev, onBalanceChange }: Ge
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", up)
+      if (reLie.current) clearTimeout(reLie.current)
     }
   }, [gl])
 
