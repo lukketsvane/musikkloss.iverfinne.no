@@ -11,18 +11,19 @@ import { Studio } from "@/components/Studio"
 
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
-const SENS = 0.011 // radians of turn/flip per pixel dragged
+const SENS = 0.011 // radians of turn/flip per pixel dragged (desktop-width canvas)
 const DEADZONE = 6 // px before a drag locks to an axis
 const TAP_MS = 240
 const COMMIT_DEG = 42 // past this, the drag commits a 90° step + fires an action
-const EASE = 0.18
+const EASE = 0.18 // settle easing at rest...
+const DRAG_EASE = 0.55 // ...but while a finger is down the cube must track it
 
 // a genuinely diagonal drag (neither mostly horizontal nor mostly vertical)
 // tips the cube up onto its one rounded edge instead of turning/flipping —
 // a distinct pose, toggled, not a 90° snap
 const DIAG_MIN_DEG = 25 // drag angle from horizontal must fall in this band...
 const DIAG_MAX_DEG = 65 // ...to count as diagonal rather than turn/flip
-const BALANCE_DRAG_PX = 150 // px of diagonal drag for a full 0→1 preview
+const BALANCE_DRAG_PX = 150 // px of diagonal drag for a full 0→1 preview (desktop)
 const BALANCE_COMMIT_T = 0.55
 // The shell's rounded feature is a single edge (not a vertical corner): it
 // runs along local Z at local (+X, +Y) — measured directly off the mesh (its
@@ -108,6 +109,11 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches,
     [],
   )
+  // drag distances were tuned on a desktop-width canvas; on a phone the same
+  // pixel counts mean sweeping the whole screen with a thumb. Scale the
+  // sensitivity to the canvas so a 90° turn is the same PROPORTION of a swipe
+  // everywhere.
+  const dragScale = THREE.MathUtils.clamp(560 / size.width, 1, 1.8)
 
   // The resting pose is a pure function of state, so it can never drift out
   // of sync with the music: playing = standing upright (any yaw), shuffle =
@@ -271,7 +277,8 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       const wobble = Math.sin((performance.now() / 1000) * ROCK_SPEED) * ROCK_AMPLITUDE
       target = new THREE.Quaternion().setFromAxisAngle(balanceAxis.current, wobble).multiply(target)
     }
-    live.current.slerp(target, EASE)
+    // crisp 1:1 feel under the finger, soft settle when released
+    live.current.slerp(target, d ? DRAG_EASE : EASE)
     g.quaternion.copy(live.current)
     // the balanced edge has no sharp box vertex (it's a wide bevel) —
     // support() alone would rest the object on that phantom ideal point,
@@ -317,11 +324,11 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       }
     }
     if (d.axis === "balance") {
-      d.ang = THREE.MathUtils.clamp(Math.hypot(dx, dy) / BALANCE_DRAG_PX, 0, 1.15)
+      d.ang = THREE.MathUtils.clamp((Math.hypot(dx, dy) * dragScale) / BALANCE_DRAG_PX, 0, 1.15)
     } else {
       // turn: drag right = +yaw; flip: drag down = tip forward (+pitch about world X)
       const px = d.axis === "turn" ? dx : dy
-      d.ang = THREE.MathUtils.clamp(px * SENS, -Math.PI * 0.7, Math.PI * 0.7)
+      d.ang = THREE.MathUtils.clamp(px * SENS * dragScale, -Math.PI * 0.7, Math.PI * 0.7)
     }
   }
   const onUp = (e: any) => {
@@ -427,10 +434,13 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
 }
 
 export default function GestureScene(props: Gestures) {
+  // touch devices trade a little resolution for a steady gesture framerate;
+  // they also skip post-processing entirely (see PostFx)
+  const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches
   return (
     <Canvas
       shadows
-      dpr={[1, 1.75]}
+      dpr={coarse ? [1, 1.5] : [1, 1.75]}
       gl={{ antialias: true, preserveDrawingBuffer: false, powerPreference: "low-power" }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.NoToneMapping

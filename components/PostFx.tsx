@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import { EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing"
 import { ToneMappingMode } from "postprocessing"
 
@@ -29,6 +30,16 @@ export function PostFx({
   vignette?: boolean
   toneMap?: boolean
 }) {
+  // phones don't get post-processing at all: N8AO + SMAA on several canvases
+  // drags a mobile GPU well under 60 fps, and a choppy gesture feels broken.
+  // The context's own MSAA still antialiases, and the shadow-catcher floor
+  // already grounds the object without AO. Coarse pointer = touch device.
+  const coarse = useMemo(
+    () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
+    [],
+  )
+  if (coarse) return null
+
   const effects = [
     <N8AO key="ao" aoRadius={aoRadius} intensity={aoIntensity} distanceFalloff={1} halfRes color="#1c160e" />,
   ]
