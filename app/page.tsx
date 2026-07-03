@@ -73,7 +73,7 @@ export default function Page() {
               </p>
               <p>
                 Brettet sit ståande med 0,8 mm klaring og 5 mm luft til frontveggen så knappane går
-                klar. USB-C ut høgre side. Skrur saman med ei baseplate og fire føter.
+                klar. Micro-USB ut høgre side. Skrur saman med ei baseplate og fire føter.
               </p>
             </Reveal>
             <Reveal delay={120} className="detail-col">
@@ -186,7 +186,7 @@ export default function Page() {
                   <span>skruer gjennom baseplata</span>
                 </li>
                 <li>
-                  <span>USB-C-kabel</span>
+                  <span>Micro-USB-kabel</span>
                   <span>straum og flashing, ut høgre side</span>
                 </li>
               </ul>

@@ -21,8 +21,8 @@
 // Project settings -> "No Pairing Required" -> Download to the micro:bit.
 //
 // Mounting assumption (matches the enclosure in this kit): the board stands
-// VERTICAL behind the front window, LED matrix facing out, logo up, USB-C to
-// the right. If your board sits differently, adjust the axis signs below.
+// VERTICAL behind the front window, LED matrix facing out, logo up, micro-USB
+// to the right. If your board sits differently, adjust the axis signs below.
 //
 // The micro:bit V2 has an accelerometer + magnetometer but NO gyroscope, so:
 //  - tips/balance are read from the gravity vector (accelerometer),

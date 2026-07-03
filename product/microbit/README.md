@@ -34,7 +34,7 @@ Følgjeappen for iOS (i denne pakka) abonnerer på desse og styrer Spotify.
 ## Montering
 
 Fastvara reknar med at brettet står **loddrett** bak frontvindauget: LED-nettet
-ut, logoen opp, USB-C mot høgre (slik skalet i denne pakka er teikna). Sit
+ut, logoen opp, micro-USB mot høgre (slik skalet i denne pakka er teikna). Sit
 brettet annleis hos deg, juster forteikna i `classify()` i `main.ts` —
 konstantane øvst i fila er meint å fiklast med.
 
