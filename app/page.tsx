@@ -4,6 +4,7 @@ import GesturePlayer from "@/components/GesturePlayer"
 import DimensionStage from "@/components/DimensionStage"
 import { ArLink } from "@/components/ArLink"
 import { Reveal } from "@/components/Reveal"
+import { SpotifySession } from "@/components/SpotifySession"
 
 // structured data so search engines read this as a physical product page,
 // not just an article — mirrors the visible spec table
@@ -55,17 +56,6 @@ export default function Page() {
                 Spotify-spelar. Same gestar som den ekte klossen bruker. Eit lite trykk er pause;
                 balanser han på den runde kanten for shuffle.
               </p>
-              <div className="meta">
-                <div>
-                  <b>Form</b>half cylinder
-                </div>
-                <div>
-                  <b>Kjerne</b>micro:bit V2
-                </div>
-                <div>
-                  <b>Kropp</b>3D-printa kobolt
-                </div>
-              </div>
             </div>
             <div className="hero-player">
               <GesturePlayer />
@@ -76,7 +66,6 @@ export default function Page() {
         <section className="block">
           <div className="two">
             <Reveal>
-              <div className="k">kropp</div>
               <h2 className="serif">Ein massiv liten ting.</h2>
               <p>
                 Kvart-runden på toppen gjev klossen ei retning utan å rope om det. LED-rutenettet
@@ -244,7 +233,8 @@ export default function Page() {
       <footer>
         <div className="wrap">
           <div>© 2026 Iver Finne · half cylinder / musikkloss</div>
-          <div>
+          <div className="footer-right">
+            <SpotifySession />
             <a href="https://iverfinne.no" target="_blank" rel="noopener">
               iverfinne.no
             </a>

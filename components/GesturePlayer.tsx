@@ -37,7 +37,6 @@ const SDK_SRC = "https://sdk.scdn.co/spotify-player.js"
 const READY_TIMEOUT_MS = 8000
 
 type Mode = "detect" | "embed" | "full"
-type Track = { name: string; artists: string; art: string }
 
 export default function GesturePlayer() {
   const [mode, setMode] = useState<Mode>("detect")
@@ -68,7 +67,6 @@ export default function GesturePlayer() {
   const player = useRef<any>(null)
   const deviceId = useRef<string | null>(null)
   const fullStarted = useRef(false) // has this device begun a playback session?
-  const [track, setTrack] = useState<Track | null>(null)
   const [fullNote, setFullNote] = useState<string | null>(null)
 
   // ---- mode detection: URL callback code beats stored session -------------------
@@ -207,14 +205,6 @@ export default function GesturePlayer() {
         fullStarted.current = true
         setIsPlaying(!s.paused)
         setShuffle(!!s.shuffle)
-        const t = s.track_window?.current_track
-        if (t) {
-          setTrack({
-            name: t.name,
-            artists: (t.artists || []).map((a: any) => a.name).join(", "),
-            art: t.album?.images?.[0]?.url ?? "",
-          })
-        }
       })
       // browsers the SDK can't run in (most mobile ones) or non-Premium
       // accounts: say why, then hand over to the embed
@@ -314,16 +304,6 @@ export default function GesturePlayer() {
     }
   }, [])
 
-  const onLogout = useCallback(() => {
-    try {
-      player.current?.disconnect?.()
-    } catch {}
-    logout()
-    setTrack(null)
-    setFullNote(null)
-    setMode("embed")
-  }, [])
-
   // keyboard fallback for the pointer-only cube gestures, mapped onto the
   // same vocabulary: arrows = turn/flip, space = tap
   const onKeyDown = useCallback(
@@ -386,50 +366,28 @@ export default function GesturePlayer() {
           <path d="M4 17h2.8c1 0 1.9-.5 2.5-1.4l5.4-8.2c.6-.9 1.5-1.4 2.5-1.4H20" />
           <path d="M17 3l3 3-3 3M4 7h2.8c1 0 1.9.5 2.5 1.4l.7 1M17 21l3-3-3-3" />
         </svg>
-        shuffle
       </button>
 
-      <div className="spotify-card">
-        {mode === "detect" && <div className="spotify-loading">Koplar til Spotify…</div>}
-
-        {mode === "full" && (
-          <div className="np">
-            {track ? (
-              <>
-                {track.art && <img className="np-art" src={track.art} alt="" width={56} height={56} />}
-                <div className="np-meta">
-                  <b>{track.name}</b>
-                  <span>{track.artists}</span>
+      {/* full mode has no chrome at all — the cube IS the interface */}
+      {mode !== "full" && (
+        <div className="spotify-card">
+          {mode === "detect" && <div className="spotify-loading">Koplar til Spotify…</div>}
+          {mode === "embed" && (
+            <>
+              <div ref={embedRef} className="spotify-embed" />
+              {!embedReady && !embedFailed && <div className="spotify-loading">Koplar til Spotify…</div>}
+              {embedFailed && (
+                <div className="spotify-loading">
+                  Fekk ikkje kontakt med Spotify.{" "}
+                  <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
+                    Opne i Spotify
+                  </a>
                 </div>
-                <span className={`np-dot${isPlaying ? " on" : ""}`} aria-hidden="true" />
-              </>
-            ) : (
-              <div className="np-meta">
-                <b>Klar til å spela</b>
-                <span>Vri klossen til høgre for å starta musikken på kontoen din.</span>
-              </div>
-            )}
-            <button type="button" className="np-logout" onClick={onLogout}>
-              logg ut
-            </button>
-          </div>
-        )}
-
-        {mode === "embed" && (
-          <>
-            <div ref={embedRef} className="spotify-embed" />
-            {!embedReady && !embedFailed && <div className="spotify-loading">Koplar til Spotify…</div>}
-            {embedFailed && (
-              <div className="spotify-loading">
-                Fekk ikkje kontakt med Spotify.{" "}
-                <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
-                  Opne i Spotify
-                </a>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {mode === "embed" && (
         <div className="spotify-upgrade">

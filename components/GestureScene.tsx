@@ -46,6 +46,9 @@ const ROCK_SPEED = 1.3
 const WORLD_X = new THREE.Vector3(1, 0, 0)
 const WORLD_Y = new THREE.Vector3(0, 1, 0)
 const DOWN = new THREE.Vector3(0, -1, 0)
+// lying flat on its back, window up: the paused pose, and the pose the page
+// OPENS in — nothing is playing yet, and the cube says so
+const LIE_Q = new THREE.Quaternion().setFromAxisAngle(WORLD_X, -Math.PI / 2)
 
 // distance from the cube's centre down to the floor for a given (face-aligned)
 // orientation, so it always rests ON the surface as it turns and tips rather
@@ -99,31 +102,33 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
   // hold idle animations (LED breathing, balance wobble) still for
   // reduced-motion users — drag-driven movement stays, since they asked for it
   const reduceMotion = useMemo(prefersReducedMotion, [])
+  // camera parallax follows a HOVERING pointer; on touch screens the pointer
+  // teleports to wherever the finger lands, which read as jagged jumps
+  const finePointer = useMemo(
+    () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches,
+    [],
+  )
 
   // The resting pose is a pure function of state, so it can never drift out
   // of sync with the music: playing = standing upright (any yaw), shuffle =
   // balanced on the rounded edge, paused = lying flat on its back. Flips tip
   // the cube over and SET IT BACK (firing next/prev on the way) instead of
   // accumulating rotations that could leave it lying down mid-song.
-  const rest = useRef(new THREE.Quaternion()) // the pose the cube eases toward
-  const live = useRef(new THREE.Quaternion())
+  const rest = useRef(LIE_Q.clone()) // the pose the cube eases toward
+  const live = useRef(LIE_Q.clone())
   const standing = useRef(new THREE.Quaternion()) // upright yaw-family pose
   const balanced = useRef(false)
   const balanceQ = useRef<THREE.Quaternion | null>(null) // committed edge pose
   const balanceAxis = useRef(new THREE.Vector3(1, 0, 0)) // world edge line, for the wobble
   const pendingBalance = useRef<THREE.Quaternion | null>(null) // this drag's candidate
-  const lying = useRef(false) // paused = flat on its back
-  const everPlayed = useRef(false)
+  const lying = useRef(true) // paused = flat on its back; the page opens paused
 
   // recompute the resting pose from the flags — the single source of truth
   const settle = () => {
     if (balanced.current && balanceQ.current) {
       rest.current = balanceQ.current.clone()
     } else if (lying.current) {
-      // tipped backward off the standing pose: flat on its back, window up
-      rest.current = new THREE.Quaternion()
-        .setFromAxisAngle(WORLD_X, -Math.PI / 2)
-        .multiply(standing.current)
+      rest.current = LIE_Q.clone().multiply(standing.current)
     } else {
       rest.current = standing.current.clone()
     }
@@ -184,7 +189,7 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
   const leaveBalance = () => {
     balanced.current = false
     // stepping off the edge while the music is paused means lying back down
-    lying.current = !playing.current && everPlayed.current
+    lying.current = !playing.current
     settle()
   }
 
@@ -198,20 +203,18 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shuffle])
 
-  // posture follows the music: pausing lays the cube flat on its back (LED
-  // up), playing stands it back. Driven by the ACTUAL playback state, so a
-  // pause from the Spotify side lays it down too. It never lies down before
-  // the first play — the site opens with the cube standing.
+  // posture follows the music: paused (including at load) = flat on its
+  // back, LED up; playing = standing. Driven by the ACTUAL playback state,
+  // so a pause from the Spotify side lays it down too.
   useEffect(() => {
     if (isPlaying) {
-      everPlayed.current = true
       if (lying.current) {
         lying.current = false
         settle()
       }
       return
     }
-    if (!everPlayed.current || lying.current) return
+    if (lying.current) return
     if (balanced.current) {
       // it leaves the edge on the way down
       balanced.current = false
@@ -241,7 +244,7 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     const d = drag.current
     // gentle camera parallax toward the pointer while at rest — the shot
     // feels alive without ever fighting an active drag
-    if (!reduceMotion) {
+    if (!reduceMotion && finePointer) {
       const want = d ? { x: 0, y: 0 } : { x: state.pointer.x, y: state.pointer.y }
       sway.current.x += (want.x - sway.current.x) * 0.04
       sway.current.y += (want.y - sway.current.y) * 0.04
@@ -372,6 +375,23 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     }
   }
 
+  // if a pointerup escapes the canvas (failed capture, iOS quirks), the
+  // single-pointer guard would brick every later drag — a window-level
+  // fallback guarantees the drag always ends
+  const onUpRef = useRef(onUp)
+  onUpRef.current = onUp
+  useEffect(() => {
+    const end = (e: PointerEvent) => {
+      if (drag.current && drag.current.id === e.pointerId) onUpRef.current(e)
+    }
+    window.addEventListener("pointerup", end)
+    window.addEventListener("pointercancel", end)
+    return () => {
+      window.removeEventListener("pointerup", end)
+      window.removeEventListener("pointercancel", end)
+    }
+  }, [])
+
   return (
     <>
       <group
@@ -385,6 +405,21 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
           <primitive object={object} dispose={null} />
         </group>
       </group>
+
+      {/* invisible backdrop so a drag can start ANYWHERE on the canvas, not
+          only on the cube itself — with the same handlers, and the cube's own
+          hit (nearer, stopPropagation) still wins when both are under the
+          pointer */}
+      <mesh
+        position={[0, he.y, -he.z * 4]}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      >
+        <planeGeometry args={[40, 40]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
 
       <Studio shadowSpan={1.8} />
     </>
