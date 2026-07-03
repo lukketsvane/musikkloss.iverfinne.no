@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useGLTF } from "@react-three/drei"
-import { Suspense, useMemo, useRef } from "react"
+import { Suspense, useEffect, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { recentre, prepareLedOn } from "@/lib/gltf"
 import { prefersReducedMotion } from "@/lib/motion"
@@ -24,25 +24,28 @@ const DIAG_MIN_DEG = 25 // drag angle from horizontal must fall in this band...
 const DIAG_MAX_DEG = 65 // ...to count as diagonal rather than turn/flip
 const BALANCE_DRAG_PX = 150 // px of diagonal drag for a full 0→1 preview
 const BALANCE_COMMIT_T = 0.55
-// The shell's rounded feature is a single edge (not a vertical corner) running
-// along local Z, at local (+X, +Y) — measured directly off the mesh: every
-// other corner has a real vertex within ~2mm of its ideal sharp-box position,
-// but this one's nearest vertex is ~11-12mm away, i.e. the true surface there
-// is a wide bevel, not a point. -133.3deg is the exact roll (about world Z)
-// that aligns that corner's direction-from-centre with straight down.
-const BALANCE_ROLL_DEG = -133.3
+// The shell's rounded feature is a single edge (not a vertical corner): it
+// runs along local Z at local (+X, +Y) — measured directly off the mesh (its
+// nearest vertex sits ~11-12 mm from the ideal sharp-box corner; a wide
+// bevel, not a point). Balancing is ONLY legal on this edge: the target pose
+// is computed from the cube's CURRENT orientation, rotating about the edge's
+// world axis, and refused outright when the edge isn't in position — so no
+// amount of prior turning/flipping can ever park the cube on a sharp corner.
+const EDGE_AXIS_LOCAL = new THREE.Vector3(0, 0, 1)
+const EDGE_DIR_LOCAL = new THREE.Vector3(1, 1, 0).normalize()
+// an ideal 45° corner would need a 135° roll to point straight down; the
+// bevel's asymmetry shaves 1.7° off (the -133.3° measured in earlier builds)
+const BALANCE_TUNE = THREE.MathUtils.degToRad(1.7)
 // generic per-frame grounding assumes a sharp box corner touches the floor;
-// this corner doesn't have one (see above) — pull the object down by
-// (roughly) the bevel's real depth so it doesn't float above its own surface
+// the rounded edge has none — pull the object down by (roughly) the bevel's
+// real depth so it doesn't float above its own surface
 const BALANCE_CONTACT_INSET_MM = 11.5
 const ROCK_AMPLITUDE = THREE.MathUtils.degToRad(2.2) // gentle "still balancing" wobble
 const ROCK_SPEED = 1.3
 
 const WORLD_X = new THREE.Vector3(1, 0, 0)
 const WORLD_Y = new THREE.Vector3(0, 1, 0)
-const WORLD_Z = new THREE.Vector3(0, 0, 1)
-const IDENTITY_Q = new THREE.Quaternion()
-const BALANCE_Q = new THREE.Quaternion().setFromAxisAngle(WORLD_Z, THREE.MathUtils.degToRad(BALANCE_ROLL_DEG))
+const DOWN = new THREE.Vector3(0, -1, 0)
 
 // distance from the cube's centre down to the floor for a given (face-aligned)
 // orientation, so it always rests ON the surface as it turns and tips rather
@@ -51,6 +54,23 @@ const BALANCE_Q = new THREE.Quaternion().setFromAxisAngle(WORLD_Z, THREE.MathUti
 function support(q: THREE.Quaternion, he: THREE.Vector3) {
   const up = WORLD_Y.clone().applyQuaternion(q.clone().invert())
   return Math.abs(up.x) * he.x + Math.abs(up.y) * he.y + Math.abs(up.z) * he.z
+}
+
+// The balance pose reachable from `rest`, or null when physics says no:
+// the rounded edge must lie horizontal (you tip ABOUT it) and sit in the
+// cube's upper half (you tip ONTO it). The pose rolls the cube about the
+// edge's world axis until the centre-to-edge direction points straight down.
+function balanceTarget(rest: THREE.Quaternion): THREE.Quaternion | null {
+  const axis = EDGE_AXIS_LOCAL.clone().applyQuaternion(rest)
+  const dir = EDGE_DIR_LOCAL.clone().applyQuaternion(rest)
+  if (Math.abs(axis.y) > 0.3) return null // edge running vertically
+  if (dir.y < 0.4) return null // edge not up where a tip could reach it
+  const proj = dir.clone().projectOnPlane(axis).normalize()
+  const target = DOWN.clone().projectOnPlane(axis).normalize()
+  let angle = Math.acos(THREE.MathUtils.clamp(proj.dot(target), -1, 1))
+  if (new THREE.Vector3().crossVectors(proj, target).dot(axis) < 0) angle = -angle
+  angle -= Math.sign(angle) * BALANCE_TUNE
+  return new THREE.Quaternion().setFromAxisAngle(axis, angle).multiply(rest)
 }
 
 type Gestures = {
@@ -79,6 +99,12 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const rest = useRef(new THREE.Quaternion())
   const live = useRef(new THREE.Quaternion())
   const balanced = useRef(false)
+  const preBalance = useRef(new THREE.Quaternion()) // pose to fall back onto
+  const balanceQ = useRef<THREE.Quaternion | null>(null) // committed edge pose
+  const balanceAxis = useRef(new THREE.Vector3(1, 0, 0)) // world edge line, for the wobble
+  const pendingBalance = useRef<THREE.Quaternion | null>(null) // this drag's candidate
+  const lying = useRef(false) // paused = flat on its back
+  const everPlayed = useRef(false)
   const drag = useRef<{
     x: number
     y: number
@@ -117,14 +143,37 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     cam.updateProjectionMatrix()
   }, [camera, size, he])
 
+  // posture follows the music: pausing lays the cube flat on its back (LED
+  // up), playing stands it back. Driven by the ACTUAL playback state, so a
+  // pause from the Spotify side lays it down too. It never lies down before
+  // the first play — the site opens with the cube standing.
+  useEffect(() => {
+    if (isPlaying) {
+      everPlayed.current = true
+      if (lying.current) {
+        lying.current = false
+        rest.current = new THREE.Quaternion().setFromAxisAngle(WORLD_X, Math.PI / 2).multiply(rest.current)
+      }
+      return
+    }
+    if (!everPlayed.current || lying.current) return
+    if (balanced.current) {
+      // it leaves the edge on the way down
+      balanced.current = false
+      onBalanceChange(false)
+      rest.current = preBalance.current.clone()
+    }
+    lying.current = true
+    rest.current = new THREE.Quaternion().setFromAxisAngle(WORLD_X, -Math.PI / 2).multiply(rest.current)
+  }, [isPlaying, onBalanceChange])
+
   // preview quaternion for the in-progress drag: turn/flip layer a single-axis
   // world rotation on the committed rest pose; balance slerps between the
-  // upright and balanced poses proportional to how far the diagonal drag has
-  // travelled (t: 0→1), toward whichever state the gesture is toggling to
+  // current pose and the edge pose (or back), proportional to drag distance
   const preview = (axis: "turn" | "flip" | "balance", ang: number) => {
     if (axis === "balance") {
-      const from = balanced.current ? BALANCE_Q : IDENTITY_Q
-      const to = balanced.current ? IDENTITY_Q : BALANCE_Q
+      const from = balanced.current ? balanceQ.current! : rest.current
+      const to = balanced.current ? preBalance.current : pendingBalance.current!
       return from.clone().slerp(to, THREE.MathUtils.clamp(ang, 0, 1))
     }
     const worldAxis = axis === "turn" ? WORLD_Y : WORLD_X
@@ -144,17 +193,17 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
       const t = THREE.MathUtils.clamp(d.ang, 0, 1)
       balanceBlend = balanced.current ? 1 - t : t
     }
-    // a small continuous rock while resting balanced — it reads as still
-    // finding its footing on the curve rather than a frozen prop
+    // a small continuous rock while resting balanced, about the edge it
+    // stands on — it reads as still finding its footing rather than frozen
     if (!d && balanced.current && !reduceMotion) {
       const wobble = Math.sin((performance.now() / 1000) * ROCK_SPEED) * ROCK_AMPLITUDE
-      target = new THREE.Quaternion().setFromAxisAngle(WORLD_X, wobble).multiply(target)
+      target = new THREE.Quaternion().setFromAxisAngle(balanceAxis.current, wobble).multiply(target)
     }
     live.current.slerp(target, EASE)
     g.quaternion.copy(live.current)
-    // the balanced corner has no sharp box vertex in reality (it's a wide
-    // bevel) — support() alone would rest the object on that phantom ideal
-    // point, hovering it above where its actual rounded surface is
+    // the balanced edge has no sharp box vertex (it's a wide bevel) —
+    // support() alone would rest the object on that phantom ideal point,
+    // hovering it above where its actual rounded surface is
     g.position.y = support(live.current, he) - BALANCE_CONTACT_INSET_MM * scale * balanceBlend
 
     if (ledMat.current) {
@@ -179,7 +228,14 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
       if (Math.hypot(dx, dy) < DEADZONE) return
       const angleFromHorizontal = THREE.MathUtils.radToDeg(Math.atan2(Math.abs(dy), Math.abs(dx)))
       if (angleFromHorizontal > DIAG_MIN_DEG && angleFromHorizontal < DIAG_MAX_DEG) {
-        d.axis = "balance"
+        if (balanced.current) {
+          d.axis = "balance" // tipping back off the edge is always allowed
+        } else {
+          // only classify as balance when the rounded edge can actually take
+          // it from the current pose; otherwise it's just a sloppy turn/flip
+          pendingBalance.current = balanceTarget(rest.current)
+          d.axis = pendingBalance.current ? "balance" : Math.abs(dx) >= Math.abs(dy) ? "turn" : "flip"
+        }
       } else {
         d.axis = Math.abs(dx) >= Math.abs(dy) ? "turn" : "flip"
       }
@@ -203,19 +259,43 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     }
     if (d.axis === "balance") {
       if (d.ang >= BALANCE_COMMIT_T) {
-        balanced.current = !balanced.current
-        rest.current = balanced.current ? BALANCE_Q.clone() : IDENTITY_Q.clone()
+        if (balanced.current) {
+          balanced.current = false
+          rest.current = preBalance.current.clone()
+        } else if (pendingBalance.current) {
+          preBalance.current = rest.current.clone()
+          balanceQ.current = pendingBalance.current.clone()
+          balanceAxis.current = EDGE_AXIS_LOCAL.clone().applyQuaternion(rest.current).normalize()
+          balanced.current = true
+          rest.current = balanceQ.current.clone()
+        }
         onBalanceChange(balanced.current)
       }
+      pendingBalance.current = null
       return
     }
     const deg = THREE.MathUtils.radToDeg(d.ang)
     const step = Math.abs(deg) >= COMMIT_DEG ? Math.sign(deg) : 0
     if (step !== 0) {
       const worldAxis = d.axis === "turn" ? WORLD_Y : WORLD_X
-      rest.current = new THREE.Quaternion()
-        .setFromAxisAngle(worldAxis, (Math.PI / 2) * step)
-        .multiply(rest.current)
+      const q = new THREE.Quaternion().setFromAxisAngle(worldAxis, (Math.PI / 2) * step)
+      if (balanced.current) {
+        if (d.axis === "turn") {
+          // spinning on the edge: pose, fallback pose and edge line all turn
+          // together, and the cube stays balanced
+          rest.current = q.clone().multiply(rest.current)
+          balanceQ.current = rest.current.clone()
+          preBalance.current = q.clone().multiply(preBalance.current)
+          balanceAxis.current.applyQuaternion(q)
+        } else {
+          // a flip knocks it off the edge, onto the face it tips toward
+          balanced.current = false
+          onBalanceChange(false)
+          rest.current = q.multiply(preBalance.current)
+        }
+      } else {
+        rest.current = q.multiply(rest.current)
+      }
       // map the committed step to a playback action, mirroring the product's
       // own vocabulary: turn right = play, turn left = skip; flip = prev/next
       if (d.axis === "turn") step > 0 ? onPlay() : onNext()
