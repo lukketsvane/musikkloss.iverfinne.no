@@ -77,6 +77,10 @@ section.block{padding:104px 0; border-top:1px solid var(--line)}
 .spec li span:first-child{color:var(--muted)}
 .spec li span:last-child{font-variant-numeric:tabular-nums; text-align:right; font-weight:500}
 
+/* the product photographed in the world it belongs to */
+.photo-band{padding:56px 0 0}
+.photo-band img{display:block; width:100%; height:auto; border-radius:24px}
+
 /* the one full-width line between chapters — a breath, not a section */
 .statement{padding:130px 0; border-top:1px solid var(--line); text-align:center}
 .statement p{font-family:var(--font-newsreader),"Newsreader",serif; font-weight:400; margin:0;

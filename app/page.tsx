@@ -62,6 +62,17 @@ export default function Page() {
           </div>
         </section>
 
+        <section className="photo-band">
+          <Reveal>
+            <img
+              src="/musikkloss-klossar.jpg"
+              alt="Musikklossen i terrakotta mellom leikeklossar i måla tre"
+              width={1600}
+              height={840}
+            />
+          </Reveal>
+        </section>
+
         <section className="block">
           <div className="two">
             <Reveal>
