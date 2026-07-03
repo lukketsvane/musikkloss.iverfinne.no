@@ -40,6 +40,32 @@ pnpm typecheck  # tsc --noEmit
 | `lib/gltf.ts` | Recentrering/skalering av GLB + LED-prep |
 | `public/microbit_cube.glb` | Modellen alle scenene deler |
 | `public/microbit_cube.usdz` | Same modell for AR Quick Look på iOS |
+| `product/microbit/` | Fastvare (MakeCode TypeScript) for micro:bit V2 |
+| `product/ios/` | SwiftUI-følgjeapp: BLE UART → Spotify App Remote |
+| `public/downloads/` | Nedlastingane sida tilbyr: STL-ar, zip-pakkar av fastvare/app |
+| `scripts/export-stl.mjs` | Genererer print-STL-ane frå GLB-en (`node scripts/export-stl.mjs`) |
+
+## Den fysiske klossen
+
+Kjelda til den fysiske klossen ligg i `product/` og vert tilboden som gratis
+nedlasting på sida (seksjonen «Bygg din eigen»):
+
+- **Fastvare** (`product/microbit/main.ts`): gest-attkjenning med akselerometer
+  + kompass, hendingar over standard Bluetooth UART (Nordic UART). Flashast
+  via makecode.microbit.org — sjå `product/microbit/README.md`.
+- **iOS-app** (`product/ios/`): CoreBluetooth-central som abonnerer på klossen
+  og styrer Spotify gjennom App Remote SDK — sjå `product/ios/README.md`.
+- **Print-filer** (`public/downloads/print/`): skal og baseplate som binær-STL i
+  ekte storleik (62 × 60 × 42 mm), eksportert frå GLB-en.
+
+Endrar du GLB-modellen, regenerer STL-ane og zip-pakkane:
+
+```sh
+node scripts/export-stl.mjs
+(cd product && zip -r ../public/downloads/musikkloss-firmware.zip microbit)
+(cd product && zip -r ../public/downloads/musikkloss-ios-app.zip ios)
+cp product/microbit/main.ts public/downloads/musikkloss-firmware-main.ts.txt
+```
 
 ## Merknader
 
