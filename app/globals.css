@@ -104,6 +104,20 @@ section.block{padding:66px 0; border-top:1px solid var(--line)}
   background:var(--cobalt); box-shadow:0 2px 8px rgba(16,24,42,.18)}
 .shuffle-badge svg{width:15px; height:15px}
 
+/* build-your-own: parts list + download list */
+.bom{list-style:none; padding:0; margin:18px 0 0; border-top:1px solid var(--line); max-width:46ch}
+.bom li{display:flex; justify-content:space-between; gap:16px; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px}
+.bom li span:first-child{font-weight:600; white-space:nowrap}
+.bom li span:last-child{color:var(--muted); text-align:right}
+.downloads{list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:10px}
+.downloads a{display:flex; flex-direction:column; gap:2px; text-decoration:none; padding:13px 16px;
+  border:1px solid var(--line); border-radius:14px; background:#fbf9f4; transition:border-color .15s}
+.downloads a:hover{border-color:var(--cobalt)}
+.downloads b{font-size:15px; font-weight:600; color:var(--cobalt); font-variant-numeric:tabular-nums}
+.downloads span{font-size:13px; color:var(--muted)}
+.downloads-note{font-size:13px; color:var(--muted); margin:14px 2px 0}
+.downloads-note a{color:var(--cobalt)}
+
 footer{padding:40px 0 60px; border-top:1px solid var(--line); color:var(--muted); font-size:14px}
 footer .wrap{display:flex; justify-content:space-between; flex-wrap:wrap; gap:14px}
 footer a{text-decoration:none}

@@ -161,6 +161,85 @@ export default function Page() {
             </Reveal>
           </div>
         </section>
+
+        <section className="block">
+          <div className="two">
+            <Reveal>
+              <div className="k">bygg</div>
+              <h2 className="serif">Bygg din eigen.</h2>
+              <p>
+                Alt du treng er fritt tilgjengeleg: print-filene, fastvara til micro:biten og
+                følgjeappen for iOS. Print skalet, skru fast brettet, flash koden — så har du
+                klossen i handa.
+              </p>
+              <ul className="bom">
+                <li>
+                  <span>micro:bit V2</span>
+                  <span>hjernen — akselerometer, kompass, Bluetooth</span>
+                </li>
+                <li>
+                  <span>PLA-filament</span>
+                  <span>skal + baseplate, ~60 g</span>
+                </li>
+                <li>
+                  <span>4 × M2 sjølvgjengande</span>
+                  <span>skruer gjennom baseplata</span>
+                </li>
+                <li>
+                  <span>USB-C-kabel</span>
+                  <span>straum og flashing, ut høgre side</span>
+                </li>
+              </ul>
+            </Reveal>
+            <Reveal delay={120}>
+              <ul className="downloads">
+                <li>
+                  <a href="/downloads/print/musikkloss_shell.stl" download>
+                    <b>musikkloss_shell.stl</b>
+                    <span>skalet, 62 × 60 × 42 mm · 335 kB</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/downloads/print/musikkloss_base.stl" download>
+                    <b>musikkloss_base.stl</b>
+                    <span>baseplata · 225 kB</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/downloads/musikkloss-firmware.zip" download>
+                    <b>musikkloss-firmware.zip</b>
+                    <span>MakeCode-fastvare for micro:bit V2 + bruksrettleiing · 4 kB</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/downloads/musikkloss-ios-app.zip" download>
+                    <b>musikkloss-ios-app.zip</b>
+                    <span>SwiftUI-følgjeapp (CoreBluetooth + Spotify) · 7 kB</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/microbit_cube.glb" download>
+                    <b>microbit_cube.glb</b>
+                    <span>3D-modellen frå denne sida · 1,2 MB</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/microbit_cube.usdz" download>
+                    <b>microbit_cube.usdz</b>
+                    <span>same modell for AR Quick Look · 1,2 MB</span>
+                  </a>
+                </li>
+              </ul>
+              <p className="downloads-note">
+                Fastvara kan du òg{" "}
+                <a href="/downloads/musikkloss-firmware-main.ts.txt" target="_blank" rel="noopener">
+                  lesa i nettlesaren
+                </a>{" "}
+                og lima rett inn i makecode.microbit.org.
+              </p>
+            </Reveal>
+          </div>
+        </section>
       </main>
 
       <footer>
