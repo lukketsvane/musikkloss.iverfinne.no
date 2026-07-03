@@ -100,17 +100,34 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
   // reduced-motion users — drag-driven movement stays, since they asked for it
   const reduceMotion = useMemo(prefersReducedMotion, [])
 
-  // committed, always face-aligned orientation; the live pose eases toward the
-  // preview (while dragging) or the committed rest (otherwise)
-  const rest = useRef(new THREE.Quaternion())
+  // The resting pose is a pure function of state, so it can never drift out
+  // of sync with the music: playing = standing upright (any yaw), shuffle =
+  // balanced on the rounded edge, paused = lying flat on its back. Flips tip
+  // the cube over and SET IT BACK (firing next/prev on the way) instead of
+  // accumulating rotations that could leave it lying down mid-song.
+  const rest = useRef(new THREE.Quaternion()) // the pose the cube eases toward
   const live = useRef(new THREE.Quaternion())
+  const standing = useRef(new THREE.Quaternion()) // upright yaw-family pose
   const balanced = useRef(false)
-  const preBalance = useRef(new THREE.Quaternion()) // pose to fall back onto
   const balanceQ = useRef<THREE.Quaternion | null>(null) // committed edge pose
   const balanceAxis = useRef(new THREE.Vector3(1, 0, 0)) // world edge line, for the wobble
   const pendingBalance = useRef<THREE.Quaternion | null>(null) // this drag's candidate
   const lying = useRef(false) // paused = flat on its back
   const everPlayed = useRef(false)
+
+  // recompute the resting pose from the flags — the single source of truth
+  const settle = () => {
+    if (balanced.current && balanceQ.current) {
+      rest.current = balanceQ.current.clone()
+    } else if (lying.current) {
+      // tipped backward off the standing pose: flat on its back, window up
+      rest.current = new THREE.Quaternion()
+        .setFromAxisAngle(WORLD_X, -Math.PI / 2)
+        .multiply(standing.current)
+    } else {
+      rest.current = standing.current.clone()
+    }
+  }
   const drag = useRef<{
     id: number
     x: number
@@ -152,30 +169,33 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     cam.updateProjectionMatrix()
   }, [camera, size, he])
 
+  // enter the balanced pose from the standing yaw — the edge is always
+  // reachable from there, since standing keeps the rounded edge up top
+  const enterBalance = () => {
+    lying.current = false // picked up to balance: no longer flat
+    const base = standing.current.clone()
+    const target = balanceTarget(base) ?? balanceTarget(new THREE.Quaternion())!
+    balanceQ.current = target
+    balanceAxis.current = EDGE_AXIS_LOCAL.clone().applyQuaternion(base).normalize()
+    balanced.current = true
+    settle()
+  }
+
+  const leaveBalance = () => {
+    balanced.current = false
+    // stepping off the edge while the music is paused means lying back down
+    lying.current = !playing.current && everPlayed.current
+    settle()
+  }
+
   // the shuffle state is two-way: the balance gesture drives it, but the
   // badge (or Spotify itself) can flip it too — and the cube follows
-  // physically, tipping onto its rounded edge or setting back down. If the
-  // edge isn't reachable from the current pose, the cube first stands
-  // upright (a hand would do the same) and balances from there.
+  // physically, tipping onto its rounded edge or setting back down.
   useEffect(() => {
     if (shuffle === balanced.current) return
-    if (shuffle) {
-      lying.current = false // picked up to balance: no longer flat
-      let base = rest.current.clone()
-      let target = balanceTarget(base)
-      if (!target) {
-        base = new THREE.Quaternion()
-        target = balanceTarget(base)!
-      }
-      preBalance.current = base
-      balanceQ.current = target.clone()
-      balanceAxis.current = EDGE_AXIS_LOCAL.clone().applyQuaternion(base).normalize()
-      balanced.current = true
-      rest.current = target.clone()
-    } else {
-      balanced.current = false
-      rest.current = preBalance.current.clone()
-    }
+    if (shuffle) enterBalance()
+    else leaveBalance()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shuffle])
 
   // posture follows the music: pausing lays the cube flat on its back (LED
@@ -187,7 +207,7 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       everPlayed.current = true
       if (lying.current) {
         lying.current = false
-        rest.current = new THREE.Quaternion().setFromAxisAngle(WORLD_X, Math.PI / 2).multiply(rest.current)
+        settle()
       }
       return
     }
@@ -196,10 +216,10 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       // it leaves the edge on the way down
       balanced.current = false
       onBalanceChange(false)
-      rest.current = preBalance.current.clone()
     }
     lying.current = true
-    rest.current = new THREE.Quaternion().setFromAxisAngle(WORLD_X, -Math.PI / 2).multiply(rest.current)
+    settle()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, onBalanceChange])
 
   // preview quaternion for the in-progress drag: turn/flip layer a single-axis
@@ -208,7 +228,7 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
   const preview = (axis: "turn" | "flip" | "balance", ang: number) => {
     if (axis === "balance") {
       const from = balanced.current ? balanceQ.current! : rest.current
-      const to = balanced.current ? preBalance.current : pendingBalance.current!
+      const to = balanced.current ? standing.current : pendingBalance.current!
       return from.clone().slerp(to, THREE.MathUtils.clamp(ang, 0, 1))
     }
     const worldAxis = axis === "turn" ? WORLD_Y : WORLD_X
@@ -314,16 +334,8 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     }
     if (d.axis === "balance") {
       if (d.ang >= BALANCE_COMMIT_T) {
-        if (balanced.current) {
-          balanced.current = false
-          rest.current = preBalance.current.clone()
-        } else if (pendingBalance.current) {
-          preBalance.current = rest.current.clone()
-          balanceQ.current = pendingBalance.current.clone()
-          balanceAxis.current = EDGE_AXIS_LOCAL.clone().applyQuaternion(rest.current).normalize()
-          balanced.current = true
-          rest.current = balanceQ.current.clone()
-        }
+        if (balanced.current) leaveBalance()
+        else if (pendingBalance.current) enterBalance()
         onBalanceChange(balanced.current)
       }
       pendingBalance.current = null
@@ -332,24 +344,26 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     const deg = THREE.MathUtils.radToDeg(d.ang)
     const step = Math.abs(deg) >= COMMIT_DEG ? Math.sign(deg) : 0
     if (step !== 0) {
-      const worldAxis = d.axis === "turn" ? WORLD_Y : WORLD_X
-      const q = new THREE.Quaternion().setFromAxisAngle(worldAxis, (Math.PI / 2) * step)
-      if (balanced.current) {
-        if (d.axis === "turn") {
-          // spinning on the edge: pose, fallback pose and edge line all turn
-          // together, and the cube stays balanced
-          rest.current = q.clone().multiply(rest.current)
-          balanceQ.current = rest.current.clone()
-          preBalance.current = q.clone().multiply(preBalance.current)
+      if (d.axis === "turn") {
+        // turns persist as yaw — the cube keeps standing (or balancing)
+        const q = new THREE.Quaternion().setFromAxisAngle(WORLD_Y, (Math.PI / 2) * step)
+        standing.current = q.clone().multiply(standing.current)
+        if (balanced.current && balanceQ.current) {
+          // spinning on the edge: pose and edge line turn together
+          balanceQ.current = q.clone().multiply(balanceQ.current)
           balanceAxis.current.applyQuaternion(q)
-        } else {
-          // a flip knocks it off the edge, onto the face it tips toward
-          balanced.current = false
-          onBalanceChange(false)
-          rest.current = q.multiply(preBalance.current)
         }
+        settle()
+      } else if (balanced.current) {
+        // a flip knocks it off the edge
+        balanced.current = false
+        onBalanceChange(false)
+        settle()
       } else {
-        rest.current = q.multiply(rest.current)
+        // flips tip the cube over and SET IT BACK — the pose stays a pure
+        // function of the playback state, so skipping tracks can never leave
+        // the cube lying down while the music plays
+        settle()
       }
       // map the committed step to a playback action, mirroring the product's
       // own vocabulary: turn right = play, turn left = skip; flip = prev/next
