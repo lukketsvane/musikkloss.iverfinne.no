@@ -11,6 +11,9 @@ body{
 }
 .wrap{max-width:var(--max); margin:0 auto; padding:0 16px}
 a{color:inherit}
+
+/* one consistent, visible keyboard-focus ring everywhere */
+:focus-visible{outline:2px solid var(--cobalt); outline-offset:3px}
 .serif{font-family:var(--font-newsreader),"Newsreader",Georgia,serif}
 
 /* top bar */
@@ -47,16 +50,16 @@ h1 em{font-style:italic; color:var(--cobalt)}
 /* scroll-reveal: quiet fade-and-rise, once, respects reduced-motion */
 .reveal{opacity:0; transform:translateY(18px); transition:opacity .7s cubic-bezier(.22,.61,.36,1), transform .7s cubic-bezier(.22,.61,.36,1)}
 .reveal-in{opacity:1; transform:none}
+@media(prefers-reduced-motion:reduce){
+  .reveal{transition:none; transform:none}
+  .dim-label{animation:none}
+  .swatch{transition:none}
+}
 
 /* sections */
 section.block{padding:66px 0; border-top:1px solid var(--line)}
 .k{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:8px}
 .block h2{font-family:var(--font-newsreader),"Newsreader",serif; font-weight:400; font-size:clamp(26px,3.4vw,38px); margin:.1em 0 .5em; letter-spacing:-.01em}
-.cols{display:grid; grid-template-columns:repeat(4,1fr); gap:22px; margin-top:30px}
-.card{border:1px solid var(--line); border-radius:14px; padding:20px; background:#fbf9f4}
-.card .tag{font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--cobalt); font-weight:600; margin-bottom:14px}
-.card h3{font-size:16px; margin:0 0 4px}
-.card p{font-size:14px; color:var(--muted); margin:0}
 .two{display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:start}
 .two p{color:var(--muted); max-width:46ch}
 .detail-col{display:flex; flex-direction:column; gap:22px}
@@ -68,6 +71,13 @@ section.block{padding:66px 0; border-top:1px solid var(--line)}
 .spec li{display:flex; justify-content:space-between; gap:16px; padding:13px 0; border-bottom:1px solid var(--line); font-size:15px}
 .spec li span:first-child{color:var(--muted)}
 .spec li span:last-child{font-variant-numeric:tabular-nums; text-align:right}
+
+/* AR Quick Look (iOS only, feature-detected) */
+.ar-link{display:inline-flex; align-items:center; gap:10px; align-self:flex-start;
+  font-size:14px; font-weight:500; color:var(--cobalt); text-decoration:none;
+  border:1px solid var(--line); border-radius:999px; padding:9px 16px 9px 12px; background:#fbf9f4}
+.ar-link:hover{border-color:var(--cobalt)}
+.ar-link img{display:block}
 
 /* colour customiser */
 .color-stage canvas{touch-action:none; cursor:grab}
@@ -100,9 +110,7 @@ footer a{text-decoration:none}
 footer a:hover{color:var(--ink)}
 
 @media(max-width:860px){
-  .cols{grid-template-columns:1fr 1fr}
   .two{grid-template-columns:1fr; gap:26px}
   /* on a phone give the cube most of the screen so the player never crowds it */
   .gesture-canvas-layer{aspect-ratio:auto; height:72vh}
 }
-@media(max-width:520px){ .cols{grid-template-columns:1fr} }

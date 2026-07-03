@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: "musikkloss — micro:bit V2",
   description: DESCRIPTION,
   applicationName: "musikkloss",
+  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: "musikkloss",

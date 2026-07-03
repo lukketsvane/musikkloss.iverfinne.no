@@ -4,8 +4,10 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useGLTF } from "@react-three/drei"
 import { Suspense, useMemo, useRef } from "react"
 import * as THREE from "three"
-import { recentre, LED_FORWARD_MM } from "@/lib/gltf"
+import { recentre, prepareLedOn } from "@/lib/gltf"
+import { prefersReducedMotion } from "@/lib/motion"
 import { PostFx } from "@/components/PostFx"
+import { Studio } from "@/components/Studio"
 
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
@@ -68,6 +70,9 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const ledMat = useRef<THREE.MeshStandardMaterial | null>(null)
   const playing = useRef(isPlaying)
   playing.current = isPlaying
+  // hold idle animations (LED breathing, balance wobble) still for
+  // reduced-motion users — drag-driven movement stays, since they asked for it
+  const reduceMotion = useMemo(prefersReducedMotion, [])
 
   // committed, always face-aligned orientation; the live pose eases toward the
   // preview (while dragging) or the committed rest (otherwise)
@@ -89,14 +94,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
       if (!mesh.isMesh) return
       mesh.castShadow = true
       mesh.receiveShadow = true
-      if (mesh.name === "led_on") {
-        mesh.castShadow = false
-        const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
-        mat.emissiveIntensity = 12
-        mesh.material = mat
-        mesh.position.z += LED_FORWARD_MM
-        ledMat.current = mat
-      }
+      if (mesh.name === "led_on") ledMat.current = prepareLedOn(mesh)
     })
     return { object, scale, he: dims.clone().multiplyScalar(scale / 2) }
   }, [gltf.scene])
@@ -148,7 +146,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     }
     // a small continuous rock while resting balanced — it reads as still
     // finding its footing on the curve rather than a frozen prop
-    if (!d && balanced.current) {
+    if (!d && balanced.current && !reduceMotion) {
       const wobble = Math.sin((performance.now() / 1000) * ROCK_SPEED) * ROCK_AMPLITUDE
       target = new THREE.Quaternion().setFromAxisAngle(WORLD_X, wobble).multiply(target)
     }
@@ -161,7 +159,8 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
 
     if (ledMat.current) {
       const now = performance.now() / 1000
-      const lvl = playing.current ? 8 + 6 * (0.5 + 0.5 * Math.sin(now * 2.1)) : 3
+      const pulse = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 2.1)
+      const lvl = playing.current ? 8 + 6 * pulse : 3
       ledMat.current.emissiveIntensity += (lvl - ledMat.current.emissiveIntensity) * 0.08
     }
   })
@@ -238,24 +237,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
         </group>
       </group>
 
-      <ambientLight intensity={0.75} color="#fff3e3" />
-      <directionalLight
-        position={[-2, 12, -1]}
-        intensity={3.2}
-        color="#fff0d8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0009}
-        shadow-normalBias={0.045}
-      >
-        <orthographicCamera attach="shadow-camera" args={[-1.8, 1.8, 1.8, -1.8, 1, 30]} />
-      </directionalLight>
-      <directionalLight position={[6, 5, 4]} intensity={0.8} color="#bcd2ff" />
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#e3dfd4" roughness={1} metalness={0} />
-      </mesh>
+      <Studio shadowSpan={1.8} />
     </>
   )
 }

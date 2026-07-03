@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 
 // Mounts its children (a WebGL canvas) only once the container scrolls near
 // the viewport, and unmounts again when it scrolls well out of view. The page
@@ -11,11 +11,12 @@ export function LazyStage({
   className,
   children,
   rootMargin = "200px",
+  ...rest
 }: {
   className?: string
   children: ReactNode
   rootMargin?: string
-}) {
+} & ComponentPropsWithoutRef<"div">) {
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(false)
 
@@ -31,7 +32,7 @@ export function LazyStage({
   }, [rootMargin])
 
   return (
-    <div ref={ref} className={className}>
+    <div ref={ref} className={className} {...rest}>
       {active ? children : null}
     </div>
   )
