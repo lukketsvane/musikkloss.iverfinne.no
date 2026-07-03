@@ -143,9 +143,14 @@ section.block{padding:104px 0; border-top:1px solid var(--line)}
 .spotify-login:hover{border-color:#1db954; transform:translateY(-1px)}
 .spotify-login-why{font-size:12px; color:var(--muted)}
 .spotify-note{width:100%; margin:0; font-size:12px; color:var(--muted)}
+/* two-way shuffle toggle: quiet outline when off, cobalt when on */
 .shuffle-badge{position:absolute; top:14px; left:14px; z-index:2; display:flex; align-items:center; gap:6px;
-  padding:6px 12px 6px 10px; border-radius:999px; font-size:12px; font-weight:600; color:#fff;
-  background:var(--cobalt); box-shadow:0 2px 8px rgba(16,24,42,.18)}
+  padding:6px 12px 6px 10px; border-radius:999px; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit;
+  color:var(--muted); background:color-mix(in srgb, var(--paper) 82%, transparent);
+  border:1px solid var(--line); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  transition:color .25s var(--ease-out), background .25s var(--ease-out), border-color .25s var(--ease-out), transform .25s var(--ease-out)}
+.shuffle-badge:hover{transform:translateY(-1px); color:var(--ink)}
+.shuffle-badge.on{color:#fff; background:var(--cobalt); border-color:var(--cobalt); box-shadow:0 2px 8px rgba(16,24,42,.18)}
 .shuffle-badge svg{width:15px; height:15px}
 
 /* build-your-own: parts list + download list */

@@ -31,6 +31,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // the cube is driven by touch gestures; an accidental two-finger pinch used
+  // to zoom the whole page and leave it stuck zoomed-in mid-interaction
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
   colorScheme: "light",
   themeColor: "#f3f0e9",

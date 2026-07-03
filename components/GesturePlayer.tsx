@@ -356,6 +356,7 @@ export default function GesturePlayer() {
       >
         <GestureScene
           isPlaying={isPlaying}
+          shuffle={shuffle}
           onTogglePlay={onTogglePlay}
           onPlay={onPlay}
           onNext={onNext}
@@ -373,15 +374,20 @@ export default function GesturePlayer() {
         )}
       </LazyStage>
 
-      {shuffle && (
-        <span className="shuffle-badge" role="status">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 17h2.8c1 0 1.9-.5 2.5-1.4l5.4-8.2c.6-.9 1.5-1.4 2.5-1.4H20" />
-            <path d="M17 3l3 3-3 3M4 7h2.8c1 0 1.9.5 2.5 1.4l.7 1M17 21l3-3-3-3" />
-          </svg>
-          shuffle
-        </span>
-      )}
+      {/* two-way: the balance gesture lights it, tapping it balances the cube */}
+      <button
+        type="button"
+        className={`shuffle-badge${shuffle ? " on" : ""}`}
+        aria-pressed={shuffle}
+        aria-label={shuffle ? "Slå av shuffle" : "Slå på shuffle"}
+        onClick={() => onBalanceChange(!shuffleRef.current)}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 17h2.8c1 0 1.9-.5 2.5-1.4l5.4-8.2c.6-.9 1.5-1.4 2.5-1.4H20" />
+          <path d="M17 3l3 3-3 3M4 7h2.8c1 0 1.9.5 2.5 1.4l.7 1M17 21l3-3-3-3" />
+        </svg>
+        shuffle
+      </button>
 
       <div className="spotify-card">
         {mode === "detect" && <div className="spotify-loading">Koplar til Spotify…</div>}

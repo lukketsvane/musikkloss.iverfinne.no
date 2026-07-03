@@ -75,6 +75,7 @@ function balanceTarget(rest: THREE.Quaternion): THREE.Quaternion | null {
 
 type Gestures = {
   isPlaying: boolean
+  shuffle: boolean
   onTogglePlay: () => void
   onPlay: () => void
   onNext: () => void
@@ -82,7 +83,7 @@ type Gestures = {
   onBalanceChange: (balanced: boolean) => void
 }
 
-function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange }: Gestures) {
+function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange }: Gestures) {
   const gltf = useGLTF(MODEL_URL)
   const group = useRef<THREE.Group>(null)
   const camera = useThree((s) => s.camera)
@@ -111,6 +112,7 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
   const lying = useRef(false) // paused = flat on its back
   const everPlayed = useRef(false)
   const drag = useRef<{
+    id: number
     x: number
     y: number
     axis: null | "turn" | "flip" | "balance"
@@ -149,6 +151,32 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
     cam.lookAt(camTarget.current)
     cam.updateProjectionMatrix()
   }, [camera, size, he])
+
+  // the shuffle state is two-way: the balance gesture drives it, but the
+  // badge (or Spotify itself) can flip it too — and the cube follows
+  // physically, tipping onto its rounded edge or setting back down. If the
+  // edge isn't reachable from the current pose, the cube first stands
+  // upright (a hand would do the same) and balances from there.
+  useEffect(() => {
+    if (shuffle === balanced.current) return
+    if (shuffle) {
+      lying.current = false // picked up to balance: no longer flat
+      let base = rest.current.clone()
+      let target = balanceTarget(base)
+      if (!target) {
+        base = new THREE.Quaternion()
+        target = balanceTarget(base)!
+      }
+      preBalance.current = base
+      balanceQ.current = target.clone()
+      balanceAxis.current = EDGE_AXIS_LOCAL.clone().applyQuaternion(base).normalize()
+      balanced.current = true
+      rest.current = target.clone()
+    } else {
+      balanced.current = false
+      rest.current = preBalance.current.clone()
+    }
+  }, [shuffle])
 
   // posture follows the music: pausing lays the cube flat on its back (LED
   // up), playing stands it back. Driven by the ACTUAL playback state, so a
@@ -237,13 +265,16 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
 
   const onDown = (e: any) => {
     e.stopPropagation()
+    // one finger drives the cube; a second finger must never hijack the drag
+    // (it used to reset the gesture mid-flight and read as a glitch)
+    if (drag.current) return
     e.target?.setPointerCapture?.(e.pointerId)
     gl.domElement.style.cursor = "grabbing"
-    drag.current = { x: e.clientX, y: e.clientY, axis: null, t: performance.now(), ang: 0 }
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, t: performance.now(), ang: 0 }
   }
   const onMove = (e: any) => {
     const d = drag.current
-    if (!d) return
+    if (!d || e.pointerId !== d.id) return
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
     if (!d.axis) {
@@ -270,8 +301,9 @@ function Rig({ isPlaying, onTogglePlay, onPlay, onNext, onPrev, onBalanceChange 
       d.ang = THREE.MathUtils.clamp(px * SENS, -Math.PI * 0.7, Math.PI * 0.7)
     }
   }
-  const onUp = () => {
+  const onUp = (e: any) => {
     const d = drag.current
+    if (d && e?.pointerId !== undefined && e.pointerId !== d.id) return
     drag.current = null
     gl.domElement.style.cursor = "grab"
     if (!d) return
