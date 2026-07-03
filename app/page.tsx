@@ -1,4 +1,3 @@
-import DetailStage from "@/components/DetailStage"
 import ColorPicker from "@/components/ColorPicker"
 import GesturePlayer from "@/components/GesturePlayer"
 import DimensionStage from "@/components/DimensionStage"
@@ -78,7 +77,6 @@ export default function Page() {
               </p>
             </Reveal>
             <Reveal delay={120} className="detail-col">
-              <DetailStage />
               <ul className="spec">
                 <li>
                   <span>Ytre mål</span>

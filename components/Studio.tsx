@@ -6,7 +6,6 @@
 // (the page's own paper) shows through everywhere and the object floats on
 // the page itself with just a soft contact shadow, never inside a lit "room"
 // whose floor renders a different shade than the page behind it.
-// (LedDetail keeps its own tighter macro lighting but the same floor.)
 export function Studio({ shadowSpan = 1.6 }: { shadowSpan?: number }) {
   return (
     <>

@@ -293,16 +293,14 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     }
   })
 
-  const onDown = (e: any) => {
-    e.stopPropagation()
+  const onDown = (e: PointerEvent) => {
     // one finger drives the cube; a second finger must never hijack the drag
-    // (it used to reset the gesture mid-flight and read as a glitch)
     if (drag.current) return
-    e.target?.setPointerCapture?.(e.pointerId)
+    if (e.button !== 0 && e.pointerType === "mouse") return
     gl.domElement.style.cursor = "grabbing"
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, t: performance.now(), ang: 0 }
   }
-  const onMove = (e: any) => {
+  const onMove = (e: PointerEvent) => {
     const d = drag.current
     if (!d || e.pointerId !== d.id) return
     const dx = e.clientX - d.x
@@ -331,12 +329,11 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
       d.ang = THREE.MathUtils.clamp(px * SENS * dragScale, -Math.PI * 0.7, Math.PI * 0.7)
     }
   }
-  const onUp = (e: any) => {
+  const onUp = (e: PointerEvent) => {
     const d = drag.current
-    if (d && e?.pointerId !== undefined && e.pointerId !== d.id) return
+    if (!d || e.pointerId !== d.id) return
     drag.current = null
     gl.domElement.style.cursor = "grab"
-    if (!d) return
     const held = performance.now() - d.t
     if (!d.axis) {
       if (held < TAP_MS) onTogglePlay()
@@ -382,51 +379,38 @@ function Rig({ isPlaying, shuffle, onTogglePlay, onPlay, onNext, onPrev, onBalan
     }
   }
 
-  // if a pointerup escapes the canvas (failed capture, iOS quirks), the
-  // single-pointer guard would brick every later drag — a window-level
-  // fallback guarantees the drag always ends
-  const onUpRef = useRef(onUp)
-  onUpRef.current = onUp
+  // Native listeners instead of R3F's raycast events: pointerdown on the
+  // canvas element (a drag can start anywhere in the stage, no mesh hit
+  // required), move/up on the WINDOW (a drag can never be lost to a missed
+  // capture or an up outside the canvas — the iOS failure modes that made
+  // gestures feel broken). Handlers live in a ref so the once-registered
+  // listeners always call the latest render's logic.
+  const handlers = useRef({ onDown, onMove, onUp })
+  handlers.current = { onDown, onMove, onUp }
   useEffect(() => {
-    const end = (e: PointerEvent) => {
-      if (drag.current && drag.current.id === e.pointerId) onUpRef.current(e)
-    }
-    window.addEventListener("pointerup", end)
-    window.addEventListener("pointercancel", end)
+    const el = gl.domElement
+    const down = (e: PointerEvent) => handlers.current.onDown(e)
+    const move = (e: PointerEvent) => handlers.current.onMove(e)
+    const up = (e: PointerEvent) => handlers.current.onUp(e)
+    el.addEventListener("pointerdown", down)
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
     return () => {
-      window.removeEventListener("pointerup", end)
-      window.removeEventListener("pointercancel", end)
+      el.removeEventListener("pointerdown", down)
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
     }
-  }, [])
+  }, [gl])
 
   return (
     <>
-      <group
-        ref={group}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-      >
+      <group ref={group}>
         <group scale={scale}>
           <primitive object={object} dispose={null} />
         </group>
       </group>
-
-      {/* invisible backdrop so a drag can start ANYWHERE on the canvas, not
-          only on the cube itself — with the same handlers, and the cube's own
-          hit (nearer, stopPropagation) still wins when both are under the
-          pointer */}
-      <mesh
-        position={[0, he.y, -he.z * 4]}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-      >
-        <planeGeometry args={[40, 40]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
-      </mesh>
 
       <Studio shadowSpan={1.8} />
     </>

@@ -67,6 +67,7 @@ export default function GesturePlayer() {
   const player = useRef<any>(null)
   const deviceId = useRef<string | null>(null)
   const fullStarted = useRef(false) // has this device begun a playback session?
+  const fullUri = useRef<string | null>(null) // current SDK track, mirrored into the embed
   const [fullNote, setFullNote] = useState<string | null>(null)
 
   // ---- mode detection: URL callback code beats stored session -------------------
@@ -86,7 +87,7 @@ export default function GesturePlayer() {
     }
   }, [])
 
-  // ---- embed lifecycle (only when in embed mode) --------------------------------
+  // ---- embed lifecycle (all modes: it IS the visible Spotify player) ------------
   const startPending = useCallback((c: any) => {
     if (!pendingUri.current) return
     embedStarted.current = true
@@ -101,7 +102,7 @@ export default function GesturePlayer() {
   }, [])
 
   useEffect(() => {
-    if (mode !== "embed") return
+    if (mode === "detect") return
     let cancelled = false
     let readyTimer: ReturnType<typeof setTimeout> | null = null
     const make = (IFrameAPI: any) => {
@@ -118,7 +119,9 @@ export default function GesturePlayer() {
             setEmbedFailed(false) // a late ready withdraws an earlier timeout
           })
           ctrl.addListener("playback_update", (e: any) => {
-            setIsPlaying(!e.data.isPaused)
+            // in full mode the embed is a display mirror, not the source of
+            // truth — its paused state must never clobber the SDK's
+            if (modeRef.current === "embed") setIsPlaying(!e.data.isPaused)
             // confirm the requested track actually swapped in before resuming
             if (pendingUri.current && e.data.playingURI === pendingUri.current) {
               startPending(ctrl)
@@ -212,6 +215,17 @@ export default function GesturePlayer() {
         fullStarted.current = true
         setIsPlaying(!s.paused)
         setShuffle(!!s.shuffle)
+        // the embed below the cube mirrors whatever the account is playing,
+        // so the Spotify player stays visible in full mode too
+        const uri = s.track_window?.current_track?.uri
+        if (uri && uri !== fullUri.current) {
+          fullUri.current = uri
+          try {
+            controller.current?.loadEntity?.(uri)
+          } catch {}
+          const i = TRACKS.indexOf(uri)
+          if (i >= 0) index.current = i // logging out mid-song keeps the embed in place
+        }
       })
       // browsers the SDK can't run in (most mobile ones) or non-Premium
       // accounts: say why, then hand over to the embed
@@ -382,26 +396,27 @@ export default function GesturePlayer() {
         </svg>
       </button>
 
-      {/* full mode has no chrome at all — the cube IS the interface */}
-      {mode !== "full" && (
-        <div className="spotify-card">
-          {mode === "detect" && <div className="spotify-loading">Koplar til Spotify…</div>}
-          {mode === "embed" && (
-            <>
-              <div ref={embedRef} className="spotify-embed" />
-              {!embedReady && !embedFailed && <div className="spotify-loading">Koplar til Spotify…</div>}
-              {embedFailed && (
-                <div className="spotify-loading">
-                  Fekk ikkje kontakt med Spotify.{" "}
-                  <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
-                    Opne i Spotify
-                  </a>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {/* the Spotify player is always visible under the cube: it IS the
+          player in embed mode, and a live mirror of the account's playback
+          in full mode */}
+      <div className="spotify-card">
+        {mode === "detect" ? (
+          <div className="spotify-loading">Koplar til Spotify…</div>
+        ) : (
+          <>
+            <div ref={embedRef} className="spotify-embed" />
+            {!embedReady && !embedFailed && <div className="spotify-loading">Koplar til Spotify…</div>}
+            {embedFailed && (
+              <div className="spotify-loading">
+                Fekk ikkje kontakt med Spotify.{" "}
+                <a href="https://open.spotify.com/artist/6kBDZFXuLrZgHnvmPu9NsG" target="_blank" rel="noopener">
+                  Opne i Spotify
+                </a>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       {mode === "embed" && (
         <div className="spotify-upgrade">

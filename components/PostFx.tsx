@@ -9,8 +9,8 @@ import { ToneMappingMode } from "postprocessing"
 // seats the contrast, SMAA cleans the edges.
 //
 // aoRadius is in WORLD units, not screen pixels — the same radius reads as a
-// subtle grounding shadow in a tight macro shot (LedDetail) but, in a zoomed-out
-// view, can cover most of a small recessed feature (the LED dots) and crush an
+// subtle grounding shadow in a tight macro shot but, in a zoomed-out view,
+// can cover most of a small recessed feature (the LED dots) and crush an
 // emissive material's glow under it. Callers showing small/recessed detail at
 // hero distance should pass a smaller aoRadius.
 //

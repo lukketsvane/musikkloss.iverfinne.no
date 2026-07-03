@@ -36,7 +36,6 @@ pnpm typecheck  # tsc --noEmit
 | `components/GestureScene.tsx` | Dra-gestene (vri/vipp/balanser) på 3D-klossen |
 | `components/ColorScene.tsx` / `ColorPicker.tsx` | Dreieskive + fargeval |
 | `components/DimensionScene.tsx` | Måltekning med callout-linjer |
-| `components/LedDetail.tsx` | Makro-shot av LED-vindauget |
 | `components/Studio.tsx` | Delt lys- og golvoppsett for scenene |
 | `components/LazyStage.tsx` | Monterer WebGL-canvas berre nær viewport (kontekst-tak på mobil) |
 | `lib/gltf.ts` | Recentrering/skalering av GLB + LED-prep |
