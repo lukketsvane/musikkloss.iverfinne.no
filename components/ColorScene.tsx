@@ -4,8 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useGLTF } from "@react-three/drei"
 import { Suspense, useMemo, useRef } from "react"
 import * as THREE from "three"
-import { recentre, LED_FORWARD_MM } from "@/lib/gltf"
+import { recentre, prepareLedOn } from "@/lib/gltf"
 import { PostFx } from "@/components/PostFx"
+import { Studio } from "@/components/Studio"
 
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.55
@@ -30,8 +31,11 @@ function Turntable({ colorId }: { colorId: string }) {
 
   const { object, scale, halfHeight, shellMat, baseMat } = useMemo(() => {
     const { object, scale, size: dims } = recentre(gltf.scene, SIZE)
-    let shellMat: THREE.MeshStandardMaterial | null = null
-    let baseMat: THREE.MeshStandardMaterial | null = null
+    // typed as a record so TS doesn't narrow the closure-assigned values to never
+    const tinted: { shellMat: THREE.MeshStandardMaterial | null; baseMat: THREE.MeshStandardMaterial | null } = {
+      shellMat: null,
+      baseMat: null,
+    }
     object.traverse((child) => {
       const mesh = child as THREE.Mesh
       if (!mesh.isMesh) return
@@ -40,18 +44,12 @@ function Turntable({ colorId }: { colorId: string }) {
       if (mesh.name === "shell" || mesh.name === "base") {
         const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
         mesh.material = mat
-        if (mesh.name === "shell") shellMat = mat
-        else baseMat = mat
+        if (mesh.name === "shell") tinted.shellMat = mat
+        else tinted.baseMat = mat
       }
-      if (mesh.name === "led_on") {
-        mesh.castShadow = false
-        const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
-        mat.emissiveIntensity = 12
-        mesh.material = mat
-        mesh.position.z += LED_FORWARD_MM
-      }
+      if (mesh.name === "led_on") prepareLedOn(mesh)
     })
-    return { object, scale, halfHeight: (dims.y * scale) / 2, shellMat, baseMat }
+    return { object, scale, halfHeight: (dims.y * scale) / 2, ...tinted }
   }, [gltf.scene])
 
   // recolour in place when the swatch changes — no remount, no material churn
@@ -122,24 +120,7 @@ function Turntable({ colorId }: { colorId: string }) {
 function Scene({ colorId }: { colorId: string }) {
   return (
     <>
-      <ambientLight intensity={0.75} color="#fff3e3" />
-      <directionalLight
-        position={[-2, 12, -1]}
-        intensity={3.2}
-        color="#fff0d8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0009}
-        shadow-normalBias={0.045}
-      >
-        <orthographicCamera attach="shadow-camera" args={[-1.6, 1.6, 1.6, -1.6, 1, 30]} />
-      </directionalLight>
-      <directionalLight position={[6, 5, 4]} intensity={0.8} color="#bcd2ff" />
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#e3dfd4" roughness={1} metalness={0} />
-      </mesh>
+      <Studio />
 
       <Suspense fallback={null}>
         <Turntable colorId={colorId} />

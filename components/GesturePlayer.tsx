@@ -35,6 +35,7 @@ export default function GesturePlayer() {
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasStarted = useRef(false)
   const [ready, setReady] = useState(false)
+  const readyRef = useRef(false)
   const [failed, setFailed] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [shuffle, setShuffle] = useState(false)
@@ -71,7 +72,12 @@ export default function GesturePlayer() {
           controller.current = ctrl
           ctrl.addListener("ready", () => {
             if (readyTimer) clearTimeout(readyTimer)
+            readyRef.current = true
             setReady(true)
+            // a slow embed can beat the fallback timeout to the punch — if it
+            // does come alive after we've already given up, withdraw the
+            // failure message rather than showing both states at once
+            setFailed(false)
           })
           ctrl.addListener("playback_update", (e: any) => {
             setIsPlaying(!e.data.isPaused)
@@ -96,8 +102,11 @@ export default function GesturePlayer() {
       s.onerror = () => setFailed(true)
       document.body.appendChild(s)
     }
+    // fail on "never became READY", not "controller object missing" — a
+    // controller can be created yet never signal ready (blocked iframe),
+    // which previously left the "Koplar til Spotify…" spinner up forever
     readyTimer = setTimeout(() => {
-      if (!cancelled) setFailed((prev) => prev || !controller.current)
+      if (!cancelled && !readyRef.current) setFailed(true)
     }, READY_TIMEOUT_MS)
     return () => {
       cancelled = true
@@ -155,9 +164,36 @@ export default function GesturePlayer() {
   const onPrev = useCallback(() => load(pickIndex(-1)), [load, pickIndex])
   const onBalanceChange = useCallback((balanced: boolean) => setShuffle(balanced), [])
 
+  // keyboard fallback for the pointer-only cube gestures, mapped onto the
+  // same vocabulary: → turn-right = play, ← turn-left = skip, ↓/↑ flip =
+  // next/previous, space = tap = pause/play
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const actions: Record<string, () => void> = {
+        ArrowRight: onPlay,
+        ArrowLeft: onNext,
+        ArrowDown: onNext,
+        ArrowUp: onPrev,
+        " ": onTogglePlay,
+        Enter: onTogglePlay,
+      }
+      const act = actions[e.key]
+      if (!act) return
+      e.preventDefault() // keep space/arrows from scrolling the page
+      act()
+    },
+    [onPlay, onNext, onPrev, onTogglePlay],
+  )
+
   return (
     <div className="stage gesture-stage">
-      <LazyStage className="gesture-canvas-layer">
+      <LazyStage
+        className="gesture-canvas-layer"
+        role="application"
+        tabIndex={0}
+        aria-label="Interaktiv musikkloss. Dra for å vri, eller bruk tastaturet: pil høgre spelar, pil venstre hoppar over, pil opp og ned byter spor, mellomrom er pause."
+        onKeyDown={onKeyDown}
+      >
         <GestureScene
           isPlaying={isPlaying}
           onTogglePlay={onTogglePlay}
@@ -169,7 +205,7 @@ export default function GesturePlayer() {
       </LazyStage>
 
       {shuffle && (
-        <span className="shuffle-badge">
+        <span className="shuffle-badge" role="status">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 17h2.8c1 0 1.9-.5 2.5-1.4l5.4-8.2c.6-.9 1.5-1.4 2.5-1.4H20" />
             <path d="M17 3l3 3-3 3M4 7h2.8c1 0 1.9.5 2.5 1.4l.7 1M17 21l3-3-3-3" />

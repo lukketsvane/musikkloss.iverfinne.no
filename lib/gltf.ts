@@ -8,6 +8,20 @@ import * as THREE from "three"
 // window: glowing from the front, still occluded from behind (no clip).
 export const LED_FORWARD_MM = 8
 
+// Standard prep for the assembled cube's led_on mesh, shared by every stage
+// that shows the closed shell: clone the material (so scenes can animate
+// intensity independently), stop it casting shadows, and float it forward
+// onto the front face (see LED_FORWARD_MM above). Returns the cloned
+// material for the caller to animate.
+export function prepareLedOn(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
+  mesh.castShadow = false
+  const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
+  mat.emissiveIntensity = 12
+  mesh.material = mat
+  mesh.position.z += LED_FORWARD_MM
+  return mat
+}
+
 // Recentre + uniformly scale a clone of a GLTF scene so its largest dimension
 // equals `target`. Scale/rotation must be applied by a WRAPPING group at
 // render time, never on the returned object itself — T·R·S composition means

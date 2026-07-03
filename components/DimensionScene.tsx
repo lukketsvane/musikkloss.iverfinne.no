@@ -4,8 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { useGLTF, Line, Html } from "@react-three/drei"
 import { Suspense, useEffect, useMemo, useRef } from "react"
 import * as THREE from "three"
-import { recentre, LED_FORWARD_MM } from "@/lib/gltf"
+import { recentre, prepareLedOn } from "@/lib/gltf"
 import { PostFx } from "@/components/PostFx"
+import { Studio } from "@/components/Studio"
 
 const MODEL_URL = "/microbit_cube.glb"
 const SIZE = 1.5
@@ -92,13 +93,7 @@ function Rig() {
       if (!mesh.isMesh) return
       mesh.castShadow = true
       mesh.receiveShadow = true
-      if (mesh.name === "led_on") {
-        mesh.castShadow = false
-        const mat = (mesh.material as THREE.MeshStandardMaterial).clone()
-        mat.emissiveIntensity = 12
-        mesh.material = mat
-        mesh.position.z += LED_FORWARD_MM
-      }
+      if (mesh.name === "led_on") prepareLedOn(mesh)
     })
     // half-extents of the scaled model (its bbox is axis-aligned before yaw)
     const he = dims.clone().multiplyScalar(scale / 2)
@@ -169,24 +164,7 @@ function Rig() {
         />
       </group>
 
-      <ambientLight intensity={0.75} color="#fff3e3" />
-      <directionalLight
-        position={[-2, 12, -1]}
-        intensity={3.2}
-        color="#fff0d8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0009}
-        shadow-normalBias={0.045}
-      >
-        <orthographicCamera attach="shadow-camera" args={[-1.6, 1.6, 1.6, -1.6, 1, 30]} />
-      </directionalLight>
-      <directionalLight position={[6, 5, 4]} intensity={0.8} color="#bcd2ff" />
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[20, 20]} />
-        <meshStandardMaterial color="#e3dfd4" roughness={1} metalness={0} />
-      </mesh>
+      <Studio />
     </>
   )
 }

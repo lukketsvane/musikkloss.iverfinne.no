@@ -2,11 +2,30 @@ import DetailStage from "@/components/DetailStage"
 import ColorPicker from "@/components/ColorPicker"
 import GesturePlayer from "@/components/GesturePlayer"
 import DimensionStage from "@/components/DimensionStage"
+import { ArLink } from "@/components/ArLink"
 import { Reveal } from "@/components/Reveal"
+
+// structured data so search engines read this as a physical product page,
+// not just an article — mirrors the visible spec table
+const PRODUCT_JSONLD = {
+  "@context": "https://schema.org",
+  "@type": "Product",
+  name: "musikkloss",
+  description:
+    "Ein gesturstyrt musikkloss. Vri klossen, styr musikken. micro:bit V2 i ein 3D-printa kobolt-kropp.",
+  url: "https://musikkloss.iverfinne.no",
+  brand: { "@type": "Person", name: "Iver Finne", url: "https://iverfinne.no" },
+  material: "PLA (3D-printa)",
+  size: "62 × 60 × 42 mm",
+}
 
 export default function Page() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(PRODUCT_JSONLD) }}
+      />
       <header>
         <div className="wrap">
           <div className="brand">
@@ -99,8 +118,9 @@ export default function Page() {
                 ekte. Kvar flate er målsett ned til millimeteren.
               </p>
             </Reveal>
-            <Reveal delay={120}>
+            <Reveal delay={120} className="detail-col">
               <DimensionStage />
+              <ArLink />
             </Reveal>
           </div>
         </section>

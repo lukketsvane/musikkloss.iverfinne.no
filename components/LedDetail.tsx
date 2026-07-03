@@ -6,6 +6,7 @@ import { Suspense, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { PostFx } from "@/components/PostFx"
 import { LED_FORWARD_MM } from "@/lib/gltf"
+import { prefersReducedMotion } from "@/lib/motion"
 
 const MODEL_URL = "/microbit_cube.glb"
 const HERO_YAW = -0.3 // same resting orientation as the hero cube — reads as the same object
@@ -87,8 +88,15 @@ function LedRig() {
     return { object: clone, groupScale: s, groupY, ledCenter, shadowSpan: SIZE * 0.9 }
   }, [gltf.scene])
 
+  // reduced-motion users get the LEDs steadily lit instead of breathing
+  const reduceMotion = useMemo(prefersReducedMotion, [])
+
   useFrame(() => {
     if (!ledMat.current) return
+    if (reduceMotion) {
+      ledMat.current.emissiveIntensity = (PULSE_MIN + PULSE_MAX) / 2
+      return
+    }
     const t = performance.now() / 1000
     const k = PULSE_MIN + (PULSE_MAX - PULSE_MIN) * (0.5 + 0.5 * Math.sin(t * PULSE_SPEED))
     ledMat.current.emissiveIntensity = k

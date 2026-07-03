@@ -8,7 +8,11 @@ const LedDetail = dynamic(() => import("@/components/LedDetail"), { ssr: false }
 
 export default function DetailStage() {
   return (
-    <LazyStage className="detail-stage">
+    <LazyStage
+      className="detail-stage"
+      role="img"
+      aria-label="Nærbilete av LED-rutenettet som glør gjennom skalet på klossen"
+    >
       <LedDetail />
     </LazyStage>
   )
