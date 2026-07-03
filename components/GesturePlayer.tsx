@@ -47,7 +47,14 @@ export default function GesturePlayer() {
   const [hintDismissed, setHintDismissed] = useState(false)
 
   // ---- shared gesture/play state -------------------------------------------
+  // the cube plays whenever ANYTHING plays: the SDK (full mode) or the embed
+  // itself (pressing play on the visible Spotify player must raise the cube)
   const [isPlaying, setIsPlaying] = useState(false)
+  const sdkPlaying = useRef(false)
+  const embedPlaying = useRef(false)
+  const syncPlaying = useCallback(() => {
+    setIsPlaying(sdkPlaying.current || embedPlaying.current)
+  }, [])
   const [shuffle, setShuffle] = useState(false)
   const shuffleRef = useRef(false)
   shuffleRef.current = shuffle
@@ -119,9 +126,8 @@ export default function GesturePlayer() {
             setEmbedFailed(false) // a late ready withdraws an earlier timeout
           })
           ctrl.addListener("playback_update", (e: any) => {
-            // in full mode the embed is a display mirror, not the source of
-            // truth — its paused state must never clobber the SDK's
-            if (modeRef.current === "embed") setIsPlaying(!e.data.isPaused)
+            embedPlaying.current = !e.data.isPaused
+            syncPlaying()
             // confirm the requested track actually swapped in before resuming
             if (pendingUri.current && e.data.playingURI === pendingUri.current) {
               startPending(ctrl)
@@ -155,8 +161,10 @@ export default function GesturePlayer() {
       } catch {}
       controller.current = null
       embedReadyRef.current = false
+      embedPlaying.current = false
+      syncPlaying()
     }
-  }, [mode, startPending])
+  }, [mode, startPending, syncPlaying])
 
   const loadEmbedTrack = useCallback(
     (i: number) => {
@@ -213,7 +221,8 @@ export default function GesturePlayer() {
       p.addListener("player_state_changed", (s: any) => {
         if (!s) return
         fullStarted.current = true
-        setIsPlaying(!s.paused)
+        sdkPlaying.current = !s.paused
+        syncPlaying()
         setShuffle(!!s.shuffle)
         // the embed below the cube mirrors whatever the account is playing,
         // so the Spotify player stays visible in full mode too
@@ -273,8 +282,10 @@ export default function GesturePlayer() {
       player.current = null
       deviceId.current = null
       fullStarted.current = false
+      sdkPlaying.current = false
+      syncPlaying()
     }
-  }, [mode])
+  }, [mode, syncPlaying])
 
   // start a fresh session on this device with the site's playlist
   const seedFullPlayback = useCallback(() => {
